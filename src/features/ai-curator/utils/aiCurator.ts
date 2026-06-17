@@ -3,11 +3,29 @@ import { computeSimpleHash, deriveBasicQualityFlags, deriveAiEligibility } from 
 import { determineSuggestedFolder, deriveReasonTags, generateExplanation, getDefaultFolder, computeAutoScores } from './folderSuggestions';
 import { addAuditLog } from './auditLogger';
 import { addNotification } from './notificationUtil';
+import { saveRunDB, getSavedRunsDB, getRunByIdDB, saveSettingsDB, loadSettingsDB, saveThumbnailDB, getThumbnailDB } from './storage';
 import { SERVICE_PROMPTS, DEFAULT_CURATOR_SETTINGS, CURATION_STAGE_LABELS } from '../types';
 import type {
   CurationRun, CuratedFile, CuratorSettings, CurationMode, ServiceType,
   MediaScore, FolderPlan, SimilarGroup, CostEstimate, CurationStage, AiEligibility,
+  CurationError, CurationErrorCode,
 } from '../types';
+
+export function classifyError(err: unknown): CurationError {
+  const msg = err instanceof Error ? err.message : String(err);
+  let code: CurationErrorCode = 'ERR_UNKNOWN';
+  let retryable = false;
+  if (msg.includes('quota') || msg.includes('rate limit') || msg.includes('429')) {
+    code = 'ERR_QUOTA_EXCEEDED'; retryable = true;
+  } else if (msg.includes('timeout') || msg.includes('timed out')) {
+    code = 'ERR_AI_TIMEOUT'; retryable = true;
+  } else if (msg.includes('network') || msg.includes('fetch') || msg.includes('ECONNREFUSED') || msg.includes('Failed to fetch')) {
+    code = 'ERR_NETWORK'; retryable = true;
+  } else if (msg.includes('read') || msg.includes('permission') || msg.includes('ENOENT') || msg.includes('No such file')) {
+    code = 'ERR_FS_READ'; retryable = false;
+  }
+  return { code, message: msg, retryable };
+}
 
 let abortController: AbortController | null = null;
 
@@ -18,20 +36,26 @@ export function cancelCuration(): void {
   }
 }
 
-function getDefaultSettings(): CuratorSettings {
+async function getDefaultSettings(): Promise<CuratorSettings> {
   try {
-    const saved = localStorage.getItem('ai-curator-settings');
-    if (saved) return { ...DEFAULT_CURATOR_SETTINGS, ...JSON.parse(saved) };
+    const saved = await loadSettingsDB();
+    if (saved) return { ...DEFAULT_CURATOR_SETTINGS, ...saved };
   } catch {}
   return { ...DEFAULT_CURATOR_SETTINGS };
 }
 
 export function loadSettings(): CuratorSettings {
+  // Synchronous fallback for useState initializer — returns defaults.
+  // Hook uses loadSettingsAsync() in a useEffect to hydrate from IndexedDB.
+  return { ...DEFAULT_CURATOR_SETTINGS };
+}
+
+export async function loadSettingsAsync(): Promise<CuratorSettings> {
   return getDefaultSettings();
 }
 
 export function saveSettings(settings: CuratorSettings): void {
-  localStorage.setItem('ai-curator-settings', JSON.stringify(settings));
+  void saveSettingsDB(settings);
 }
 
 export function estimateCost(
@@ -105,6 +129,7 @@ interface FileEntry {
   mimeType: string;
   width: number;
   height: number;
+  mtime: number;
 }
 
 function parseImageDimensions(buffer: Uint8Array): { width: number; height: number } | null {
@@ -255,7 +280,8 @@ async function scanDirectory(dirPath: string): Promise<FileEntry[]> {
             }
           }
 
-          files.push({ name: entry.name, path: fullPath, size: fileStat.size, mimeType, width, height });
+          const mtime = typeof fileStat.mtime === 'number' ? fileStat.mtime : (fileStat.mtime instanceof Date ? fileStat.mtime.getTime() : 0);
+          files.push({ name: entry.name, path: fullPath, size: fileStat.size, mimeType, width, height, mtime });
         }
       } catch {}
     }
@@ -263,6 +289,49 @@ async function scanDirectory(dirPath: string): Promise<FileEntry[]> {
   } catch (error) {
     console.error('[AI Curator] Failed to scan directory:', error);
     throw error;
+  }
+}
+
+const THUMBNAIL_MAX_DIM = 300;
+const THUMBNAIL_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+
+async function generateAndCacheThumbnail(file: FileEntry): Promise<void> {
+  if (!THUMBNAIL_MIME_TYPES.has(file.mimeType)) return;
+  try {
+    const cached = await getThumbnailDB(file.path, file.mtime);
+    if (cached) return;
+
+    const { readFile } = await import('@tauri-apps/plugin-fs');
+    const data = await readFile(file.path);
+    const blob = new Blob([data], { type: file.mimeType });
+    const url = URL.createObjectURL(blob);
+
+    await new Promise<void>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, THUMBNAIL_MAX_DIM / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.round(img.naturalWidth * scale);
+        const h = Math.round(img.naturalHeight * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) { resolve(); return; }
+        ctx.drawImage(img, 0, 0, w, h);
+        canvas.toBlob((thumbBlob) => {
+          URL.revokeObjectURL(url);
+          if (thumbBlob) {
+            void saveThumbnailDB(file.path, file.mtime, thumbBlob).then(resolve).catch(resolve);
+          } else {
+            resolve();
+          }
+        }, 'image/jpeg', 0.75);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(); };
+      img.src = url;
+    });
+  } catch {
+    // non-critical — skip silently
   }
 }
 
@@ -426,6 +495,42 @@ function getAiAssistantSettings() {
   return null;
 }
 
+function isRetryableError(err: unknown): boolean {
+  if (err instanceof Error) {
+    if (err.name === 'AbortError' || err.message?.includes('cancelled')) return false;
+    // Network errors
+    if (err.message?.includes('network') || err.message?.includes('fetch')) return true;
+    // Rate limit / server errors
+    if (err.message?.includes('429') || err.message?.includes('503') || err.message?.includes('500')) return true;
+  }
+  return false;
+}
+
+async function withRetry<T>(
+  fn: () => Promise<T>,
+  retryLimit: number,
+  signal?: AbortSignal
+): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < Math.max(1, retryLimit); attempt++) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (!isRetryableError(err)) throw err;
+      if (attempt < retryLimit - 1) {
+        const delay = 1000 * Math.pow(2, attempt) + Math.random() * 500;
+        await new Promise<void>((resolve, reject) => {
+          const t = setTimeout(resolve, delay);
+          signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); }, { once: true });
+        });
+      }
+    }
+  }
+  throw lastErr;
+}
+
 async function callAiForCuration(
   file: { fileName: string; filePath: string; fileSizeBytes: number; mimeType: string },
   serviceType: ServiceType,
@@ -443,9 +548,11 @@ async function callAiForCuration(
   }
 
   const promptText = buildAiPrompt(file, serviceType, mode, settings, Boolean(base64Image));
-  let text = '';
+  let text: string | null = '';
 
   try {
+    text = await withRetry(async () => {
+      let innerText = '';
     if (provider === 'openrouter') {
       if (!openRouterService.isConfigured()) {
         const assistantSettings = getAiAssistantSettings();
@@ -470,7 +577,7 @@ async function callAiForCuration(
         signal
       });
       const responseContent = response.choices[0]?.message?.content || '';
-      text = typeof responseContent === 'string'
+      innerText = typeof responseContent === 'string'
         ? responseContent
         : Array.isArray(responseContent)
         ? responseContent.map(part => part.type === 'text' ? part.text || '' : '').join('')
@@ -508,7 +615,7 @@ async function callAiForCuration(
         messages: [{ role: 'user', content }],
       }, { signal });
       const responseContent = response.content[0];
-      text = responseContent && responseContent.type === 'text' ? responseContent.text : '';
+      innerText = responseContent && responseContent.type === 'text' ? responseContent.text : '';
     } else if (provider === 'ollama') {
       const assistantSettings = getAiAssistantSettings();
       const baseUrl = assistantSettings?.ollamaBaseUrl || 'http://localhost:11434';
@@ -544,8 +651,10 @@ async function callAiForCuration(
         throw new Error(`Ollama error: ${response.statusText}`);
       }
       const data = await response.json();
-      text = data.message?.content || '';
+      innerText = data.message?.content || '';
     }
+      return innerText;
+    }, settings.retryLimit, signal);
 
     if (!text) return null;
 
@@ -652,26 +761,26 @@ export async function runCuration(
 ): Promise<CurationRun> {
   abortController = new AbortController();
   const signal = abortController.signal;
-  const settings = getDefaultSettings();
+  const settings = await getDefaultSettings();
   const runId = `curation-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const startTime = new Date().toISOString();
 
-  addAuditLog(runId, 'curation_started', `Curation started in mode: ${mode}, service: ${serviceType}, dir: ${dirPath}`, { mode, serviceType, dirPath });
-  addAuditLog(runId, 'mode_selected', `Mode: ${mode} selected`);
+  void addAuditLog(runId, 'curation_started', `Curation started in mode: ${mode}, service: ${serviceType}, dir: ${dirPath}`, { mode, serviceType, dirPath });
+  void addAuditLog(runId, 'mode_selected', `Mode: ${mode} selected`);
 
   if (settings.enableNotifications) {
-    addNotification(runId, 'curation_started', 'Curation Started', `AI Curator started processing in mode: ${MODE_LABEL(mode)}`);
+    void addNotification(runId, 'curation_started', 'Curation Started', `AI Curator started processing in mode: ${MODE_LABEL(mode)}`);
   }
 
   stageProgress(onProgress, 'scanning', 0, 0);
   const files = await scanDirectory(dirPath);
   const totalFiles = files.length;
-  addAuditLog(runId, 'files_queued', `Queued ${totalFiles} files for curation`);
+  void addAuditLog(runId, 'files_queued', `Queued ${totalFiles} files for curation`);
 
   if (totalFiles === 0) {
     const emptyRun: CurationRun = createEmptyRun(runId, dirPath, mode, serviceType, startTime);
-    saveRun(emptyRun);
-    addAuditLog(runId, 'curation_completed', 'No files found, curation complete');
+    await saveRun(emptyRun);
+    void addAuditLog(runId, 'curation_completed', 'No files found, curation complete');
     abortController = null;
     return emptyRun;
   }
@@ -680,9 +789,9 @@ export async function runCuration(
   if (costEstimate.estimatedCostCents > settings.monthlyAiBudgetCents) {
     const failedRun = createFailedRun(runId, dirPath, mode, serviceType, startTime,
       `Estimated cost (${costEstimate.estimatedCostCents}c) exceeds monthly AI budget (${settings.monthlyAiBudgetCents}c).`);
-    saveRun(failedRun);
+    await saveRun(failedRun);
     if (settings.enableNotifications) {
-      addNotification(runId, 'cost_limit_reached', 'Cost Limit Reached', failedRun.errorMessage!);
+      void addNotification(runId, 'cost_limit_reached', 'Cost Limit Reached', failedRun.errorMessage!);
     }
     abortController = null;
     return failedRun;
@@ -717,9 +826,21 @@ export async function runCuration(
     }
   }
 
-  addAuditLog(runId, 'files_preprocessed', `Preprocessed ${totalFiles} files`);
+  void addAuditLog(runId, 'files_preprocessed', `Preprocessed ${totalFiles} files`);
   stageProgress(onProgress, 'detecting_duplicates', 0, totalFiles);
   stageProgress(onProgress, 'grouping_similar', 0, totalFiles);
+
+  // Generate and cache thumbnails for image files before AI processing
+  stageProgress(onProgress, 'generating_thumbnails', 0, totalFiles);
+  let thumbCount = 0;
+  for (const file of files) {
+    if (signal.aborted) return buildPartialRun(runId, dirPath, mode, serviceType, results, processedCount, autoSortedCount, aiReviewedCount, skippedAiCount, bestSelectsCount, usableCount, rejectCount, duplicateCount, errorCount, startTime, 'cancelled');
+    await generateAndCacheThumbnail(file);
+    thumbCount++;
+    if (thumbCount % 10 === 0) {
+      stageProgress(onProgress, 'generating_thumbnails', thumbCount, totalFiles);
+    }
+  }
 
   const concurrency = settings.provider === 'ollama' ? 1 : Math.min(settings.maxBatchSize || 5, 5);
 
@@ -846,7 +967,7 @@ export async function runCuration(
   });
 
   if (signal.aborted) {
-    return buildPartialRun(runId, dirPath, mode, serviceType, results, processedCount, autoSortedCount, aiReviewedCount, skippedAiCount, bestSelectsCount, usableCount, rejectCount, duplicateCount, errorCount, startTime, 'cancelled');
+    return await buildPartialRun(runId, dirPath, mode, serviceType, results, processedCount, autoSortedCount, aiReviewedCount, skippedAiCount, bestSelectsCount, usableCount, rejectCount, duplicateCount, errorCount, startTime, 'cancelled', settings.enableNotifications);
   }
 
   stageProgress(onProgress, 'creating_suggestions', processedCount, totalFiles);
@@ -854,7 +975,7 @@ export async function runCuration(
   const similarGroupCount = similarGroups.length;
   const folderPlan = buildFolderPlan(results);
 
-  addAuditLog(runId, 'folder_recommendations_created', `Created ${folderPlan.length} folder groups with ${results.length} files`);
+  void addAuditLog(runId, 'folder_recommendations_created', `Created ${folderPlan.length} folder groups with ${results.length} files`);
 
   const run: CurationRun = {
     id: runId,
@@ -887,11 +1008,11 @@ export async function runCuration(
     completedAt: new Date().toISOString(),
   };
 
-  saveRun(run);
-  addAuditLog(runId, 'curation_completed', `Curation completed: ${totalFiles} files, ${aiReviewedCount} AI-reviewed, ${autoSortedCount} auto-sorted`);
+  await saveRun(run);
+  void addAuditLog(runId, 'curation_completed', `Curation completed: ${totalFiles} files, ${aiReviewedCount} AI-reviewed, ${autoSortedCount} auto-sorted`);
 
   if (settings.enableNotifications) {
-    addNotification(runId, 'review_ready', 'AI Curator Review Ready',
+    void addNotification(runId, 'review_ready', 'AI Curator Review Ready',
       `AI Curator finished sorting ${totalFiles} files in ${mode} mode. Review the suggested folders when you're ready.`);
   }
 
@@ -926,13 +1047,14 @@ function createFailedRun(runId: string, dirPath: string, mode: CurationMode, ser
   };
 }
 
-function buildPartialRun(
+async function buildPartialRun(
   runId: string, dirPath: string, mode: CurationMode, serviceType: ServiceType,
   results: CuratedFile[], processedCount: number, autoSortedCount: number,
   aiReviewedCount: number, skippedAiCount: number, bestSelectsCount: number,
   usableCount: number, rejectCount: number, duplicateCount: number,
-  errorCount: number, startTime: string, status: 'cancelled' | 'failed'
-): CurationRun {
+  errorCount: number, startTime: string, status: 'cancelled' | 'failed',
+  enableNotifications = false
+): Promise<CurationRun> {
   const folderPlan = buildFolderPlan(results);
   const similarGroups = buildSimilarGroups(results);
   const run: CurationRun = {
@@ -946,12 +1068,12 @@ function buildPartialRun(
     folderPlan, allResults: results, similarGroups,
     createdAt: startTime, completedAt: new Date().toISOString(),
   };
-  saveRun(run);
-  addAuditLog(runId, status === 'cancelled' ? 'curation_cancelled' : 'curation_failed',
+  await saveRun(run);
+  void addAuditLog(runId, status === 'cancelled' ? 'curation_cancelled' : 'curation_failed',
     `Curation ${status}: ${processedCount} files processed, ${errorCount} errors`);
 
-  if (getDefaultSettings().enableNotifications) {
-    addNotification(runId, 'curation_failed', 'Curation Failed',
+  if (enableNotifications) {
+    void addNotification(runId, 'curation_failed', 'Curation Failed',
       `AI Curator ${status} after processing ${processedCount} files.`);
   }
   abortController = null;
@@ -976,30 +1098,20 @@ function buildFolderPlan(results: CuratedFile[]): FolderPlan[] {
   return plans;
 }
 
-function saveRun(run: CurationRun): void {
-  try {
-    const saved = localStorage.getItem('ai-curator-runs');
-    const runs: CurationRun[] = saved ? JSON.parse(saved) : [];
-    const idx = runs.findIndex(r => r.id === run.id);
-    if (idx >= 0) runs[idx] = run;
-    else runs.unshift(run);
-    localStorage.setItem('ai-curator-runs', JSON.stringify(runs.slice(0, 50)));
-  } catch {}
+async function saveRun(run: CurationRun): Promise<void> {
+  await saveRunDB(run);
 }
 
-export function getSavedRuns(): CurationRun[] {
-  try {
-    const saved = localStorage.getItem('ai-curator-runs');
-    return saved ? JSON.parse(saved) : [];
-  } catch { return []; }
+export async function getSavedRuns(): Promise<CurationRun[]> {
+  return getSavedRunsDB(50);
 }
 
-export function getRunById(runId: string): CurationRun | null {
-  return getSavedRuns().find(r => r.id === runId) || null;
+export async function getRunById(runId: string): Promise<CurationRun | null> {
+  return getRunByIdDB(runId);
 }
 
-export function updateRun(run: CurationRun): void {
-  saveRun(run);
+export async function updateRun(run: CurationRun): Promise<void> {
+  await saveRun(run);
 }
 
 export async function rerunCurationOnSelected(
@@ -1011,11 +1123,11 @@ export async function rerunCurationOnSelected(
   if (filesToRerun.length === 0) return run;
 
   const newRunId = `curation-rerun-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const settings = getDefaultSettings();
+  const settings = await getDefaultSettings();
   abortController = new AbortController();
   const signal = abortController.signal;
 
-  addAuditLog(newRunId, 'staff_reran_curation', `Rerunning curation on ${filesToRerun.length} files`);
+  void addAuditLog(newRunId, 'staff_reran_curation', `Rerunning curation on ${filesToRerun.length} files`);
 
   let aiReviewedCount = 0, autoSortedCount = 0, processedCount = 0;
   let bestSelectsCount = 0, usableCount = 0, rejectCount = 0, duplicateCount = 0, errorCount = 0, skippedAiCount = 0;
@@ -1082,7 +1194,7 @@ export async function rerunCurationOnSelected(
     completedAt: new Date().toISOString(),
   };
 
-  saveRun(updated);
+  await saveRun(updated);
   abortController = null;
   return updated;
 }

@@ -1,27 +1,15 @@
 import type { CurationNotification } from '../types';
-import { DEFAULT_NOTIFICATIONS_KEY } from '../types';
+import {
+  addNotificationDB, markNotificationReadDB, getAllNotificationsDB,
+  getUnreadNotificationCountDB,
+} from './storage';
 
-function loadNotifications(): CurationNotification[] {
-  try {
-    const raw = localStorage.getItem(DEFAULT_NOTIFICATIONS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveNotifications(notifications: CurationNotification[]): void {
-  try {
-    localStorage.setItem(DEFAULT_NOTIFICATIONS_KEY, JSON.stringify(notifications.slice(0, 100)));
-  } catch {}
-}
-
-export function addNotification(
+export async function addNotification(
   curationRunId: string,
   type: CurationNotification['type'],
   title: string,
   message: string
-): CurationNotification {
+): Promise<CurationNotification> {
   const notification: CurationNotification = {
     id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     curationRunId,
@@ -31,9 +19,7 @@ export function addNotification(
     status: 'queued',
     createdAt: new Date().toISOString(),
   };
-  const notifications = loadNotifications();
-  notifications.unshift(notification);
-  saveNotifications(notifications);
+  await addNotificationDB(notification);
 
   try {
     const event = new CustomEvent('ai-curator-notification', { detail: notification });
@@ -43,27 +29,14 @@ export function addNotification(
   return notification;
 }
 
-export function markNotificationRead(notificationId: string): void {
-  const notifications = loadNotifications();
-  const idx = notifications.findIndex((n) => n.id === notificationId);
-  if (idx !== -1) {
-    notifications[idx].status = 'read';
-    saveNotifications(notifications);
-  }
+export async function markNotificationRead(notificationId: string): Promise<void> {
+  await markNotificationReadDB(notificationId);
 }
 
-export function getUnreadNotificationCount(): number {
-  return loadNotifications().filter((n) => n.status !== 'read').length;
+export async function getUnreadNotificationCount(): Promise<number> {
+  return getUnreadNotificationCountDB();
 }
 
-export function getNotificationsForRun(curationRunId: string): CurationNotification[] {
-  return loadNotifications().filter((n) => n.curationRunId === curationRunId);
-}
-
-export function getAllNotifications(): CurationNotification[] {
-  return loadNotifications();
-}
-
-export function clearNotifications(): void {
-  localStorage.removeItem(DEFAULT_NOTIFICATIONS_KEY);
+export async function getAllNotifications(): Promise<CurationNotification[]> {
+  return getAllNotificationsDB();
 }

@@ -1,27 +1,12 @@
 import type { AuditLogEntry, AuditAction } from '../types';
-import { DEFAULT_AUDIT_KEY } from '../types';
+import { addAuditLogDB, getAuditLogsForRunDB, getAllAuditLogsDB } from './storage';
 
-function loadAuditLogs(): AuditLogEntry[] {
-  try {
-    const raw = localStorage.getItem(DEFAULT_AUDIT_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveAuditLogs(logs: AuditLogEntry[]): void {
-  try {
-    localStorage.setItem(DEFAULT_AUDIT_KEY, JSON.stringify(logs.slice(0, 500)));
-  } catch {}
-}
-
-export function addAuditLog(
+export async function addAuditLog(
   curationRunId: string,
   action: AuditAction,
   details: string,
   metadata?: Record<string, unknown>
-): AuditLogEntry {
+): Promise<AuditLogEntry> {
   const entry: AuditLogEntry = {
     id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     curationRunId,
@@ -30,20 +15,14 @@ export function addAuditLog(
     metadata,
     timestamp: new Date().toISOString(),
   };
-  const logs = loadAuditLogs();
-  logs.unshift(entry);
-  saveAuditLogs(logs);
+  await addAuditLogDB(entry);
   return entry;
 }
 
-export function getAuditLogsForRun(curationRunId: string): AuditLogEntry[] {
-  return loadAuditLogs().filter((l) => l.curationRunId === curationRunId);
+export async function getAuditLogsForRun(curationRunId: string): Promise<AuditLogEntry[]> {
+  return getAuditLogsForRunDB(curationRunId);
 }
 
-export function getAllAuditLogs(limit = 100): AuditLogEntry[] {
-  return loadAuditLogs().slice(0, limit);
-}
-
-export function clearAuditLogs(): void {
-  localStorage.removeItem(DEFAULT_AUDIT_KEY);
+export async function getAllAuditLogs(limit = 100): Promise<AuditLogEntry[]> {
+  return getAllAuditLogsDB(limit);
 }

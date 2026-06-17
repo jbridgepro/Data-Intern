@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { CheckCircle2, XCircle, AlertTriangle, Star, FolderOpen, Copy, RefreshCw, Filter, ThumbsUp, ThumbsDown, Edit3, X } from 'lucide-react';
+import { CheckCircle2, XCircle, AlertTriangle, Star, FolderOpen, Copy, RefreshCw, Filter, ThumbsUp, ThumbsDown, Edit3, X, CheckSquare, Download } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import type { CurationRun, FolderPlan, CuratedFile, SimilarGroup } from '../types';
+import { exportAsJSON, exportAsCSV, exportAsPDF } from '../utils/exportReport';
+import { ComparisonModal } from './ComparisonModal';
 
 interface CurationResultsProps {
   run: CurationRun;
@@ -16,6 +18,7 @@ interface CurationResultsProps {
   isApplying?: boolean;
   applyProgress?: { current: number; total: number } | null;
   onStaffDecision?: (assetId: string, decision: 'accepted' | 'modified' | 'rejected', finalFolder?: string) => void;
+  onBulkDecide?: (assetIds: string[], decision: 'accepted' | 'rejected') => void;
   onRerunSelected?: (assetIds: string[]) => void;
   onUpdateTags?: (assetId: string, tags: string[]) => void;
 }
@@ -136,7 +139,7 @@ function FileCard({
                   )}
                 </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex flex-col items-center gap-0.5 shrink-0">
                 <div className={cn(
                   'flex items-center justify-center w-10 h-10 rounded-full text-xs font-bold',
                   file.confidenceScore >= 70 ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' :
@@ -145,6 +148,12 @@ function FileCard({
                 )}>
                   {file.confidenceScore}
                 </div>
+                <Badge variant="outline" className={cn(
+                  'text-[9px] px-1 py-0 leading-3',
+                  file.wasReviewedByAI ? 'text-violet-600 border-violet-300' : 'text-slate-500'
+                )}>
+                  {file.wasReviewedByAI ? 'AI' : 'Auto'}
+                </Badge>
               </div>
             </div>
 
@@ -243,10 +252,16 @@ function FileCard({
                 <ScoreBar value={file.scores.deliverableReadiness} label="Deliverable Readiness" />
                 <ScoreBar value={file.scores.uniqueness} label="Uniqueness" />
                 <ScoreBar value={file.scores.editPotential} label="Edit Potential" />
-                <div className="flex gap-4 text-xs text-muted-foreground mt-1">
-                  {file.scores.automationConfidence !== undefined && <span>Auto confidence: {file.scores.automationConfidence}%</span>}
-                  {file.scores.aiConfidence !== undefined && <span>AI confidence: {file.scores.aiConfidence}%</span>}
-                </div>
+                {(file.scores.automationConfidence !== undefined || file.scores.aiConfidence !== undefined) && (
+                  <div className="mt-1 pt-1 border-t border-border/40 space-y-1">
+                    {file.scores.automationConfidence !== undefined && (
+                      <ScoreBar value={file.scores.automationConfidence} label="Auto confidence" />
+                    )}
+                    {file.scores.aiConfidence !== undefined && (
+                      <ScoreBar value={file.scores.aiConfidence} label="AI confidence" />
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -334,6 +349,7 @@ export function CurationResults({
   isApplying,
   applyProgress,
   onStaffDecision,
+  onBulkDecide,
   onRerunSelected,
   onUpdateTags,
 }: CurationResultsProps) {
@@ -342,6 +358,8 @@ export function CurationResults({
   const [filterDecision, setFilterDecision] = useState<string>('all');
   const [selectedForRerun, setSelectedForRerun] = useState<Set<string>>(new Set());
   const [showSimilarGroups, setShowSimilarGroups] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const [comparingGroup, setComparingGroup] = useState<SimilarGroup | null>(null);
 
   const filteredResults = useMemo(() => {
     let files = run.allResults;
@@ -382,6 +400,31 @@ export function CurationResults({
             <Badge variant="secondary" className="ml-2 text-xs">{run.mode.replace(/_/g, ' ')}</Badge>
             {run.status === 'cancelled' && <Badge variant="outline" className="text-yellow-600 border-yellow-300">Cancelled</Badge>}
             {run.status === 'failed' && <Badge variant="destructive" className="text-xs">Failed</Badge>}
+            <div className="relative ml-auto">
+              <Button
+                variant="ghost" size="sm"
+                className="h-7 text-xs gap-1"
+                onClick={() => setShowExportMenu(!showExportMenu)}
+              >
+                <Download className="h-3.5 w-3.5" /> Export
+              </Button>
+              {showExportMenu && (
+                <div className="absolute right-0 top-8 z-50 bg-popover border rounded-md shadow-md py-1 min-w-32 text-sm">
+                  <button
+                    className="w-full text-left px-3 py-1.5 hover:bg-muted"
+                    onClick={() => { exportAsJSON(run); setShowExportMenu(false); }}
+                  >JSON</button>
+                  <button
+                    className="w-full text-left px-3 py-1.5 hover:bg-muted"
+                    onClick={() => { exportAsCSV(run); setShowExportMenu(false); }}
+                  >CSV</button>
+                  <button
+                    className="w-full text-left px-3 py-1.5 hover:bg-muted"
+                    onClick={() => { void exportAsPDF(run); setShowExportMenu(false); }}
+                  >PDF</button>
+                </div>
+              )}
+            </div>
           </CardTitle>
         </CardHeader>
         <CardContent className="px-6">
@@ -405,6 +448,41 @@ export function CurationResults({
           {run.errorMessage && (
             <div className="p-3 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 text-sm mb-3">
               {run.errorMessage}
+            </div>
+          )}
+
+          {onBulkDecide && pendingCount > 0 && (
+            <div className="flex items-center gap-2 p-2 rounded-lg bg-muted/30 mb-3 flex-wrap">
+              <CheckSquare className="h-4 w-4 text-muted-foreground shrink-0" />
+              <span className="text-xs text-muted-foreground shrink-0">{pendingCount} pending</span>
+              <Button
+                size="sm" variant="outline"
+                className="text-xs h-7 text-green-600 border-green-300 hover:bg-green-50"
+                onClick={() => onBulkDecide(run.allResults.filter(f => !f.staffDecision || f.staffDecision === 'pending').map(f => f.assetId), 'accepted')}
+              >
+                <ThumbsUp className="h-3 w-3 mr-1" /> Approve All ({pendingCount})
+              </Button>
+              <Button
+                size="sm" variant="outline"
+                className="text-xs h-7 text-red-600 border-red-300 hover:bg-red-50"
+                onClick={() => onBulkDecide(run.allResults.filter(f => !f.staffDecision || f.staffDecision === 'pending').map(f => f.assetId), 'rejected')}
+              >
+                <ThumbsDown className="h-3 w-3 mr-1" /> Reject All ({pendingCount})
+              </Button>
+              {run.folderPlan.map((folder) => {
+                const pendingInFolder = folder.files.filter(f => !f.staffDecision || f.staffDecision === 'pending');
+                if (pendingInFolder.length === 0) return null;
+                return (
+                  <Button
+                    key={folder.suggestedLabel}
+                    size="sm" variant="ghost"
+                    className="text-xs h-7"
+                    onClick={() => onBulkDecide(pendingInFolder.map(f => f.assetId), 'accepted')}
+                  >
+                    ✓ {folder.folderName} ({pendingInFolder.length})
+                  </Button>
+                );
+              })}
             </div>
           )}
 
@@ -445,7 +523,20 @@ export function CurationResults({
               {showSimilarGroups && (
                 <div className="mt-2 space-y-2">
                   {run.similarGroups.map((group) => (
-                    <SimilarGroupCard key={group.groupId} group={group} onStaffDecision={onStaffDecision} onUpdateTags={onUpdateTags} />
+                    <div key={group.groupId} className="flex items-start gap-2">
+                      <div className="flex-1">
+                        <SimilarGroupCard group={group} onStaffDecision={onStaffDecision} onUpdateTags={onUpdateTags} />
+                      </div>
+                      {group.files.length >= 2 && (
+                        <Button
+                          variant="outline" size="sm"
+                          className="text-xs shrink-0 mt-1"
+                          onClick={() => setComparingGroup(group)}
+                        >
+                          Compare
+                        </Button>
+                      )}
+                    </div>
                   ))}
                 </div>
               )}
@@ -515,6 +606,23 @@ export function CurationResults({
           </div>
         </CardContent>
       </Card>
+
+      {comparingGroup && onStaffDecision && (
+        <ComparisonModal
+          group={comparingGroup}
+          onClose={() => setComparingGroup(null)}
+          onSelectBest={(assetId) => {
+            // Accept the chosen file, reject others in the group
+            comparingGroup.files.forEach((f) => {
+              if (f.assetId === assetId) {
+                onStaffDecision(f.assetId, 'accepted');
+              } else {
+                onStaffDecision(f.assetId, 'rejected');
+              }
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

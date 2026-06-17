@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Sparkles, FolderOpen, Play, StopCircle, History, Settings as SettingsIcon, BarChart3, RefreshCw, Bell, X, Cpu, Globe, Loader2 } from 'lucide-react';
+import { Sparkles, FolderOpen, Play, StopCircle, History, Settings as SettingsIcon, BarChart3, RefreshCw, Bell, X, Cpu, Globe, Loader2, RotateCcw, AlertCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,6 +17,7 @@ import { OPENROUTER_POPULAR_MODELS } from '@/features/ai-assistant/types';
 import { getProviderDisplayName, formatContextLength, formatModelPricing } from '@/features/ai-assistant/utils/openRouterService';
 import { listOllamaModels } from '@/features/ai-assistant/utils/ollamaService';
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { estimateCost, type CostPreview } from './utils/backgroundWorker';
 
 const serviceTypeOptions: { value: ServiceType; label: string }[] = [
   { value: 'general', label: 'General' },
@@ -41,7 +42,9 @@ export function AICurator() {
   const {
     isRunning, progress, currentRun, pastRuns, settings, setSettings,
     auditLogs, notifications, unreadNotifCount,
-    startCuration, cancel, loadRun, clearCurrent, applyResults, rerunSelected, recordStaffDecision, updateFileTags, markNotificationReadById,
+    lastError, clearError,
+    startCuration, cancel, loadRun, clearCurrent, applyResults, rerunSelected,
+    recordStaffDecision, bulkDecide, updateFileTags, markNotificationReadById,
   } = useAICurator();
 
   const [directory, setDirectory] = useState('');
@@ -54,6 +57,9 @@ export function AICurator() {
   const [directoryFiles, setDirectoryFiles] = useState<number>(0);
   const [newTagInput, setNewTagInput] = useState('');
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
+  const [showApprovalGate, setShowApprovalGate] = useState(false);
+  const [costPreview, setCostPreview] = useState<CostPreview | null>(null);
+  const [costPreviewLoading, setCostPreviewLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -270,10 +276,38 @@ export function AICurator() {
     }
   };
 
-  const handleStart = () => {
+  const handleStart = async () => {
     if (!directory || isRunning) return;
+    if (mode === 'deep_ai_review' && settings.requireApprovalForDeepReview) {
+      setCostPreviewLoading(true);
+      setShowApprovalGate(true);
+      try {
+        const preview = await estimateCost(directory, mode);
+        setCostPreview(preview);
+      } catch {
+        setCostPreview(null);
+      } finally {
+        setCostPreviewLoading(false);
+      }
+      return;
+    }
     clearCurrent();
     startCuration(directory, mode, serviceType);
+  };
+
+  const handleConfirmStart = () => {
+    setShowApprovalGate(false);
+    setCostPreview(null);
+    clearCurrent();
+    startCuration(directory, mode, serviceType);
+  };
+
+  const handleResume = (run: typeof pastRuns[0]) => {
+    setDirectory(run.sourceDirectory);
+    setMode(run.mode as CurationMode);
+    if (run.serviceType) setServiceType(run.serviceType as ServiceType);
+    clearCurrent();
+    startCuration(run.sourceDirectory, run.mode as CurationMode, (run.serviceType as ServiceType) || 'general');
   };
 
   const handleApplyResults = async (results: any[]) => {
@@ -957,21 +991,40 @@ export function AICurator() {
                 <CardContent className="px-6">
                   <ScrollArea className="max-h-48">
                     {pastRuns.map((run) => (
-                      <button
+                      <div
                         key={run.id}
-                        onClick={() => loadRun(run.id)}
-                        className="flex items-center gap-3 w-full text-left py-2 px-3 rounded-lg hover:bg-accent transition-colors text-sm"
+                        className="flex items-center gap-2 w-full py-2 px-3 rounded-lg hover:bg-accent transition-colors text-sm group"
                       >
-                        <Badge variant={run.status === 'ready_for_review' ? 'default' : 'secondary'} className="text-[10px]">
-                          {run.currentStage || run.status}
-                        </Badge>
-                        <span className="flex-1 truncate">{run.sourceDirectory}</span>
-                        <span className="text-xs text-muted-foreground">{run.totalFiles} files</span>
-                        <span className="text-xs text-muted-foreground">{run.mode.replace(/_/g, ' ')}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {new Date(run.createdAt).toLocaleDateString()}
-                        </span>
-                      </button>
+                        <button
+                          onClick={() => loadRun(run.id)}
+                          className="flex items-center gap-3 flex-1 min-w-0 text-left"
+                        >
+                          <Badge
+                            variant={run.status === 'ready_for_review' ? 'default' : run.status === 'cancelled' || run.status === 'failed' ? 'destructive' : 'secondary'}
+                            className="text-[10px] shrink-0"
+                          >
+                            {run.currentStage || run.status}
+                          </Badge>
+                          <span className="flex-1 truncate">{run.sourceDirectory}</span>
+                          <span className="text-xs text-muted-foreground shrink-0">{run.totalFiles} files</span>
+                          <span className="text-xs text-muted-foreground shrink-0">{run.mode.replace(/_/g, ' ')}</span>
+                          <span className="text-xs text-muted-foreground shrink-0">
+                            {new Date(run.createdAt).toLocaleDateString()}
+                          </span>
+                        </button>
+                        {(run.status === 'cancelled' || run.status === 'failed') && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-6 text-[10px] px-2 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                            onClick={(e) => { e.stopPropagation(); handleResume(run); }}
+                            title="Resume this run from the beginning"
+                          >
+                            <RotateCcw className="h-3 w-3 mr-1" />
+                            Resume
+                          </Button>
+                        )}
+                      </div>
                     ))}
                   </ScrollArea>
                 </CardContent>
@@ -1040,12 +1093,113 @@ export function AICurator() {
               isApplying={isApplying}
               applyProgress={applyProgress}
               onStaffDecision={recordStaffDecision}
+              onBulkDecide={bulkDecide}
               onRerunSelected={handleRerunSelected}
               onUpdateTags={updateFileTags}
             />
           </div>
         )}
       </div>
+
+      {/* Structured Error Toast */}
+      {lastError && (
+        <div className="fixed bottom-4 right-4 z-50 max-w-sm w-full">
+          <div className="bg-destructive text-destructive-foreground rounded-lg shadow-lg p-4 flex items-start gap-3">
+            <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-sm">{lastError.code}</div>
+              <div className="text-xs mt-0.5 opacity-90 line-clamp-3">{lastError.message}</div>
+            </div>
+            <button
+              className="shrink-0 opacity-70 hover:opacity-100"
+              onClick={clearError}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          {lastError.retryable && (
+            <div className="mt-1 flex justify-end">
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-xs h-7"
+                onClick={() => {
+                  clearError();
+                  handleStart();
+                }}
+              >
+                <RefreshCw className="h-3 w-3 mr-1" /> Retry
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Deep Review Approval Gate */}
+      {showApprovalGate && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-background rounded-xl shadow-2xl w-full max-w-md p-6">
+            <div className="flex items-start gap-3 mb-4">
+              <div className="p-2 rounded-full bg-amber-100 dark:bg-amber-900/30 shrink-0">
+                <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-base">Confirm Deep AI Review</h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  This mode sends each image to an AI model for analysis. Review the estimated cost before proceeding.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-lg border bg-muted/40 p-4 mb-5 space-y-3">
+              {costPreviewLoading ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Scanning directory…
+                </div>
+              ) : costPreview ? (
+                <>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Total files</span>
+                    <span className="font-medium">{costPreview.fileCount.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Images eligible for AI</span>
+                    <span className="font-medium">{costPreview.imageCount.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Estimated AI calls</span>
+                    <span className="font-medium">{costPreview.estimatedAiCalls.toLocaleString()}</span>
+                  </div>
+                  <Separator />
+                  <div className="flex justify-between text-sm font-semibold">
+                    <span>Estimated cost</span>
+                    <span className="text-amber-600 dark:text-amber-400">
+                      ${(costPreview.estimatedCostCents / 100).toFixed(2)}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">Could not estimate cost — directory may be inaccessible.</p>
+              )}
+            </div>
+
+            <div className="flex gap-3 justify-end">
+              <Button variant="outline" onClick={() => { setShowApprovalGate(false); setCostPreview(null); }}>
+                Cancel
+              </Button>
+              <Button
+                className="bg-amber-600 hover:bg-amber-700 text-white"
+                disabled={costPreviewLoading}
+                onClick={handleConfirmStart}
+              >
+                <Play className="h-4 w-4 mr-1.5" />
+                Proceed with Deep Review
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

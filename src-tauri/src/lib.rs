@@ -10,6 +10,7 @@
 mod voice_service;
 mod sql_service;
 mod search_service;
+mod curator_service;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
@@ -44,6 +45,12 @@ pub fn run() {
             sql_service::nl_to_sql,
             search_service::search_filesystem,
             search_service::replace_in_files,
+            curator_service::start_curation_scan,
+            curator_service::resume_curation_scan,
+            curator_service::cancel_curation_scan,
+            curator_service::update_curation_checkpoint,
+            curator_service::get_curation_checkpoint,
+            curator_service::estimate_curation_cost,
         ])
         .run(tauri::generate_context!());
 

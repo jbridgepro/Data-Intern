@@ -17,6 +17,19 @@ export type CurationStage =
 
 export type ServiceType = string;
 
+export type CurationErrorCode =
+  | 'ERR_FS_READ'
+  | 'ERR_AI_TIMEOUT'
+  | 'ERR_QUOTA_EXCEEDED'
+  | 'ERR_NETWORK'
+  | 'ERR_UNKNOWN';
+
+export interface CurationError {
+  code: CurationErrorCode;
+  message: string;
+  retryable: boolean;
+}
+
 export type SuggestedFolder =
   | 'best_selects'
   | 'usable_secondary'

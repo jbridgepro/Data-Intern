@@ -1,5 +1,5 @@
 export {
-  runCuration, cancelCuration, loadSettings, saveSettings,
+  runCuration, cancelCuration, loadSettings, loadSettingsAsync, saveSettings,
   getSavedRuns, applyCurationResults, getRunById, updateRun,
   rerunCurationOnSelected, estimateCost,
 } from './aiCurator';
@@ -16,9 +16,11 @@ export {
   getDefaultFolder, computeAutoScores,
 } from './folderSuggestions';
 
-export { addAuditLog, getAuditLogsForRun, getAllAuditLogs, clearAuditLogs } from './auditLogger';
+export { addAuditLog, getAuditLogsForRun, getAllAuditLogs } from './auditLogger';
 
 export {
   addNotification, markNotificationRead, getUnreadNotificationCount,
-  getNotificationsForRun, getAllNotifications, clearNotifications,
+  getAllNotifications,
 } from './notificationUtil';
+
+export { migrateFromLocalStorage } from './migration';
