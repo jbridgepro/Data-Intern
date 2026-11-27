@@ -26,6 +26,8 @@ import type {
 } from '../types';
 import { DEFAULT_WORKFLOW_SETTINGS } from '../types';
 import { auditLogger } from './auditLogger';
+import { TOOLS } from './toolDefinitions';
+import { checkAutomation, evalCondition, resolveRefs } from '../../automations/engine';
 
 /**
  * Storage keys for persistence.
@@ -653,6 +655,8 @@ export class WorkflowManager {
       triggeredBy?: 'user' | 'schedule' | 'api';
       onStepComplete?: (step: WorkflowStepResult) => void;
       onProgress?: (current: number, total: number) => void;
+      /** Asked before each step with its filled-in arguments; false stops the run there. */
+      confirmStep?: (step: WorkflowStep, args: Record<string, any>) => Promise<boolean>;
     }
   ): Promise<WorkflowExecution> {
     const workflow = this.getWorkflow(workflowId);
@@ -709,18 +713,27 @@ export class WorkflowManager {
           continue;
         }
 
-        // Evaluate condition if present
-        if (step.condition) {
-          const shouldRun = this.evaluateCondition(step.condition, parameters, execution);
-          if (!shouldRun) {
+        // Inputs, plus each earlier step's output as {{steps.<id>.…}}.
+        const scope = this.scopeFor(workflow, parameters, execution);
+        let resolvedConfig: Record<string, any>;
+        try {
+          // Evaluate condition if present (one that can't be read stops the run, not skips ahead)
+          if (step.condition && !evalCondition(step.condition, scope)) {
             execution.stepResults[i].status = 'skipped';
             execution.stepResults[i].completedAt = Date.now();
             continue;
           }
+          // Fill in references; one with no value fails the step instead of reaching the tool.
+          resolvedConfig = resolveRefs(step.config, scope);
+          if (options?.confirmStep && !(await options.confirmStep(step, resolvedConfig))) {
+            throw new Error(`"${step.name}" wasn't allowed to run.`);
+          }
+        } catch (error: any) {
+          execution.stepResults[i].status = 'failed';
+          execution.stepResults[i].error = error.message;
+          execution.stepResults[i].completedAt = Date.now();
+          throw error;
         }
-
-        // Substitute parameters in config
-        const resolvedConfig = this.substituteParameters(step.config, parameters, execution);
 
         // Execute the step with retry logic
         let attempts = 0;
@@ -896,6 +909,14 @@ export class WorkflowManager {
       }
     });
 
+    // Tools exist, references point at earlier steps or inputs, the schedule can be run.
+    const tools = new Set(TOOLS.map(t => t.name));
+    for (const p of checkAutomation(workflow, tools)) {
+      // Skills and ClawdBot tools are found at run time, so they can't be checked here.
+      if (p.stepId && /no tool called (clawdhub_|clawdbot_)/.test(p.message)) continue;
+      if (!errors.some(e => e.message === p.message)) errors.push({ stepId: p.stepId, message: p.message });
+    }
+
     // Validate parameters
     workflow.parameters?.forEach(param => {
       if (param.required && param.defaultValue === undefined && param.defaultValue === '') {
@@ -918,70 +939,16 @@ export class WorkflowManager {
   // ============================================================================
 
   /**
-   * Substitutes parameters in configuration object.
+   * What references read during a run: the inputs by name, and each finished step's output
+   * (its ToolResult) under `steps.<id>`.
    */
-  private substituteParameters(
-    config: Record<string, any>,
-    parameters: Record<string, any>,
-    execution: WorkflowExecution
-  ): Record<string, any> {
-    const result: Record<string, any> = {};
-
-    for (const [key, value] of Object.entries(config)) {
-      if (typeof value === 'string') {
-        // Replace {{paramName}} with parameter values
-        result[key] = value.replace(/\{\{(\w+)\}\}/g, (match, paramName) => {
-          if (paramName === 'timestamp') {
-            return new Date().toISOString().replace(/[:.]/g, '-');
-          }
-          return parameters[paramName] ?? match;
-        });
-      } else if (Array.isArray(value)) {
-        result[key] = value.map(item =>
-          typeof item === 'object'
-            ? this.substituteParameters(item, parameters, execution)
-            : item
-        );
-      } else if (typeof value === 'object' && value !== null) {
-        result[key] = this.substituteParameters(value, parameters, execution);
-      } else {
-        result[key] = value;
-      }
-    }
-
-    return result;
-  }
-
-  /**
-   * Evaluates a condition expression.
-   */
-  private evaluateCondition(
-    condition: string,
-    parameters: Record<string, any>,
-    execution: WorkflowExecution
-  ): boolean {
-    try {
-      // Simple condition evaluation (can be extended)
-      // Format: "paramName == value" or "paramName != value"
-      const match = condition.match(/^(\w+)\s*(==|!=|>|<|>=|<=)\s*(.+)$/);
-      if (!match) return true;
-
-      const [, paramName, operator, rawValue] = match;
-      const paramValue = parameters[paramName];
-      const compareValue = rawValue.replace(/^["']|["']$/g, '');
-
-      switch (operator) {
-        case '==': return String(paramValue) === compareValue;
-        case '!=': return String(paramValue) !== compareValue;
-        case '>': return Number(paramValue) > Number(compareValue);
-        case '<': return Number(paramValue) < Number(compareValue);
-        case '>=': return Number(paramValue) >= Number(compareValue);
-        case '<=': return Number(paramValue) <= Number(compareValue);
-        default: return true;
-      }
-    } catch {
-      return true;
-    }
+  private scopeFor(workflow: Workflow, parameters: Record<string, any>, execution: WorkflowExecution): Record<string, any> {
+    const steps: Record<string, any> = {};
+    workflow.steps.forEach((step, i) => {
+      const r = execution.stepResults[i];
+      if (r?.status === 'success') steps[step.id] = r.output;
+    });
+    return { ...parameters, steps };
   }
 
   /**

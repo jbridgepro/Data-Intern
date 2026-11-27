@@ -2565,3 +2565,64 @@ export async function listAvailableModels(
     return ['claude-sonnet', 'claude-opus', 'claude-haiku'];
   }
 }
+
+/**
+ * One system + user exchange with the configured provider, returning the text. For features that
+ * need one answer rather than a conversation (automations' AI creator). Throws with a readable
+ * reason when the provider isn't set up or fails.
+ */
+export async function completeWithAI(system: string, user: string, settings: AISettings, maxTokens = 4096): Promise<string> {
+  if (settings.provider === 'ollama') {
+    const baseUrl = settings.ollamaBaseUrl || 'http://localhost:11434';
+    const model = settings.ollamaModel || settings.model || 'llama3.2:3b';
+    const res = await fetch(`${baseUrl}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], stream: false, format: 'json' }),
+    });
+    if (!res.ok) throw new Error(`Ollama request failed: ${res.status}. ${(await res.text()) || res.statusText}`);
+    const text = (await res.json())?.message?.content;
+    if (typeof text !== 'string') throw new Error('Invalid response from Ollama');
+    return text;
+  }
+  if (settings.provider === 'anthropic') {
+    if (!settings.apiKey) throw new Error('Anthropic API key is not configured. Set it in AI Assistant settings.');
+    if (!anthropicClient) initializeAIClient(settings);
+    if (!anthropicClient) throw new Error('The Anthropic client could not be started.');
+    const response = await anthropicClient.messages.create({
+      model: getModelName(settings),
+      max_tokens: maxTokens,
+      temperature: 0.2,
+      system,
+      messages: [{ role: 'user', content: user }],
+    });
+    const text = response.content.filter(p => p.type === 'text').map(p => (p as { text: string }).text).join('');
+    if (!text) throw new Error('Empty response from Anthropic');
+    return text;
+  }
+  if (settings.provider === 'openrouter') {
+    const openRouter = settings.openRouter ?? DEFAULT_OPENROUTER_SETTINGS;
+    const apiKey = openRouter.apiKey?.trim();
+    if (!apiKey) throw new Error('OpenRouter API key is not configured. Set it in AI Assistant settings.');
+    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': openRouter.siteUrl || (typeof window !== 'undefined' ? window.location.origin : ''),
+        'X-Title': openRouter.siteName || 'File Pro',
+      },
+      body: JSON.stringify({
+        model: openRouter.model || 'anthropic/claude-3.5-sonnet',
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+        max_tokens: maxTokens,
+        temperature: 0.2,
+      }),
+    });
+    if (!res.ok) throw new Error(`OpenRouter request failed: ${res.status}. ${(await res.text()) || res.statusText}`);
+    const text = (await res.json())?.choices?.[0]?.message?.content;
+    if (typeof text !== 'string') throw new Error('Invalid response from OpenRouter');
+    return text;
+  }
+  throw new Error(`Unsupported AI provider: ${settings.provider}. Pick Ollama, Anthropic or OpenRouter in AI Assistant settings.`);
+}

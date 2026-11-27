@@ -39,6 +39,18 @@ const DEFAULT_SETTINGS: AISettings = {
 };
 
 /**
+ * The AI settings saved by the assistant, for features that call the AI outside it (automations).
+ */
+export function loadSavedAISettings(): AISettings {
+  try {
+    const saved = localStorage.getItem('ai-assistant-settings');
+    return saved ? migrateSettings(JSON.parse(saved)) : DEFAULT_SETTINGS;
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+/**
  * Migrates old settings format to new format with provider support.
  */
 function migrateSettings(savedSettings: any): AISettings {

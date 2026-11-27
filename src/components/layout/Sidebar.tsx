@@ -40,6 +40,7 @@ import {
   Star,
   GripVertical,
   Wand2,
+  Workflow,
 } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { motion, AnimatePresence, Reorder, useDragControls } from "framer-motion";
@@ -340,6 +341,14 @@ export const Sidebar = ({
       category: "ai",
       description: "AI-powered media curation and scoring",
       shortcut: "c",
+    },
+    {
+      id: "automations",
+      label: "Automations",
+      icon: Workflow,
+      category: "ai",
+      description: "Jobs that run by themselves, made by you or the AI",
+      shortcut: "u",
     },
     {
       id: "quick-tools",

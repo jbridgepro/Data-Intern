@@ -19,6 +19,8 @@ import { FindReplace } from "./features/find-replace/FindReplace";
 import { SQLExportWizard } from "./features/sql-export-wizard/SQLExportWizard";
 import { AIFileAssistant } from "./features/ai-assistant/AIFileAssistant";
 import { AICurator } from "./features/ai-curator/AICurator";
+import { Automations } from "./features/automations/Automations";
+import { startAutomationScheduler } from "./features/automations/runtime";
 import { Settings } from "./features/settings/Settings";
 import { AgentSidebar } from "./features/agents/components/AgentSidebar";
 import { AgentFloatingButton } from "./features/agents/components/AgentFloatingButton";
@@ -201,6 +203,9 @@ function App() {
     }
   }, [setActiveTab]);
 
+  // Automations with a schedule run while the app is open, whatever page is showing.
+  useEffect(() => startAutomationScheduler(), []);
+
   const renderContent = () => {
     switch (activeTab) {
       case "mapper":
@@ -221,6 +226,8 @@ function App() {
         return <AIFileAssistant />;
       case "ai-curator":
         return <AICurator />;
+      case "automations":
+        return <Automations />;
       case "settings":
         return (
           <Settings

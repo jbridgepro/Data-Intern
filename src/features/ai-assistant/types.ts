@@ -866,8 +866,10 @@ export type WorkflowStepType =
  * Workflow execution frequency/schedule.
  */
 export type WorkflowSchedule = {
-  type: 'once' | 'daily' | 'weekly' | 'cron';
-  value?: string; // e.g., '0 0 * * *' for daily
+  /** interval: value = minutes; daily: "HH:MM"; weekly: "mon HH:MM"; once: an ISO date-time;
+   *  folder: the folder to watch. cron isn't run yet (an automation using it can't be saved). */
+  type: 'once' | 'daily' | 'weekly' | 'cron' | 'interval' | 'folder';
+  value?: string;
   lastRun?: number;
   nextRun?: number;
 };
