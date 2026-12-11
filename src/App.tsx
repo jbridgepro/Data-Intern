@@ -25,7 +25,7 @@ import { Settings } from "./features/settings/Settings";
 import { AgentSidebar } from "./features/agents/components/AgentSidebar";
 import { AgentFloatingButton } from "./features/agents/components/AgentFloatingButton";
 import { PanelConfiguration } from "./features/panel-configuration/components/PanelConfiguration";
-import { usePanelConfiguration } from "./features/panel-configuration/hooks/usePanelConfiguration";
+import { usePanelConfigurationContext } from "./features/panel-configuration/contexts/PanelConfigurationContext";
 import { ChatPanel } from "./components/panels/ChatPanel";
 import { QuickToolsTabs } from "./features/quick-tools/components/QuickToolsTabs";
 
@@ -37,9 +37,7 @@ import { ResizablePanel } from "./components/ui/resizable-panel";
 import { AgentSelectionProvider } from "./features/agents/contexts/AgentSelectionContext";
 import { agentScheduler } from "./features/agents/services/agentScheduler";
 import { ChatProvider } from "./features/chat/contexts/ChatContext";
-import { EditorProvider } from "./contexts/EditorContext";
 import { AudioTranscriptionProvider } from "./features/quick-tools/contexts/AudioTranscriptionContext";
-import { JobProvider } from "./contexts/JobContext";
 import { FindReplaceProvider } from "./features/find-replace/context/FindReplaceContext";
 import { FavoritesProvider } from "./contexts/FavoritesContext";
 import {
@@ -68,7 +66,7 @@ function App() {
     setPanelSize,
     togglePanelMinimized,
     setPanelMinimized,
-  } = usePanelConfiguration();
+  } = usePanelConfigurationContext();
 
   // Agent sidebar state - synced with panel configuration
   const [agentSidebarOpen, setAgentSidebarOpen] = useState(() => {
@@ -261,14 +259,12 @@ function App() {
   const shouldShowAgentSidebar = agentSidebarVisible;
 
   return (
-    <JobProvider>
-      <FindReplaceProvider>
-        <FavoritesProvider>
-          <AudioTranscriptionProvider>
-            <AgentSelectionProvider>
-              <ChatProvider>
-                <EditorProvider>
-                  <div className="flex h-screen flex-col bg-background font-sans text-foreground overflow-hidden">
+    <FindReplaceProvider>
+      <FavoritesProvider>
+        <AudioTranscriptionProvider>
+          <AgentSelectionProvider>
+            <ChatProvider>
+              <div className="flex h-screen flex-col bg-background font-sans text-foreground overflow-hidden">
                     {/* Auto-update checker */}
                     <UpdateChecker />
                     {/* Title Bar */}
@@ -497,14 +493,12 @@ function App() {
                           isOpen={agentSidebarOpen}
                         />
                       )}
-                  </div>
-                </EditorProvider>
-              </ChatProvider>
-            </AgentSelectionProvider>
-          </AudioTranscriptionProvider>
-        </FavoritesProvider>
-      </FindReplaceProvider>
-    </JobProvider>
+              </div>
+            </ChatProvider>
+          </AgentSelectionProvider>
+        </AudioTranscriptionProvider>
+      </FavoritesProvider>
+    </FindReplaceProvider>
   );
 }
 

@@ -101,52 +101,7 @@ class VoiceServiceHandler(BaseHTTPRequestHandler):
             self.send_error(400, f"Invalid JSON in request: {str(e)}")
         except Exception as e:
             self.send_error(500, f"Transcription error: {str(e)}")
-    
-    def parse_vibevoice_output(self, transcription: str, include_diarization: bool) -> list:
-        """Parse VibeVoice structured output into segments."""
-        segments = []
-        
-        # VibeVoice outputs structured format like:
-        # [Speaker 1] (0:00-0:05): Hello, how are you?
-        # [Speaker 2] (0:05-0:08): I'm doing great!
-        
-        import re
-        pattern = r'\[([^\]]+)\]\s*\((\d+:\d+)-(\d+:\d+)\):\s*(.+?)(?=\[|$)'
-        matches = re.findall(pattern, transcription, re.DOTALL)
-        
-        if matches:
-            for match in matches:
-                speaker, start_time, end_time, text = match
-                
-                # Parse timestamps (MM:SS format to seconds)
-                def parse_time(t):
-                    parts = t.split(':')
-                    if len(parts) == 2:
-                        return int(parts[0]) * 60 + int(parts[1])
-                    return 0
-                
-                segment = {
-                    'text': text.strip(),
-                    'start': parse_time(start_time),
-                    'end': parse_time(end_time),
-                    'confidence': 0.95
-                }
-                
-                if include_diarization:
-                    segment['speaker'] = speaker.strip()
-                
-                segments.append(segment)
-        else:
-            # Fallback: treat entire transcription as single segment
-            segments.append({
-                'text': transcription.strip(),
-                'start': 0.0,
-                'end': 0.0,
-                'confidence': 0.9
-            })
-        
-        return segments
-    
+
     def handle_transcribe_whisper(self, data: Dict[str, Any]):
         """Handle speech-to-text transcription using Faster-Whisper."""
         global whisper_model

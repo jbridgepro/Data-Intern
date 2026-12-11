@@ -73,6 +73,7 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { AIProviderSetupWizard } from "@/features/ai-assistant/components/AIProviderSetupWizard";
+import { ConnectYourAIChooser } from "@/features/ai-connections/components/ConnectYourAIChooser";
 import {
   checkProviderConfiguration,
   getProviderHelpUrl,
@@ -1527,6 +1528,11 @@ export const Settings = ({
           </div>
         </div>
       )}
+
+      {/* OpenBot-Style BYOAI & Subscription Connections */}
+      <div className="mb-6">
+        <ConnectYourAIChooser />
+      </div>
 
       <Card className="glass-card overflow-hidden">
         <CardHeader className="bg-linear-to-r from-violet-500/10 via-purple-500/10 to-fuchsia-500/10 dark:from-violet-500/20 dark:via-purple-500/20 dark:to-fuchsia-500/20">

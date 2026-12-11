@@ -23,20 +23,7 @@ export { ToolCategory, TOOLS } from './toolDefinitions';
 export { executeTool, findClawdBotPath } from './toolExecutors';
 
 /**
- * Gets available MCP tools and converts them to Anthropic tool format.
- */
-export async function getMCPTools(): Promise<import('./toolDefinitions').ToolDefinition[]> {
-  try {
-    const { getMCPTools: getMCPToolsFromIntegration } = await import('./mcpIntegration');
-    return await getMCPToolsFromIntegration();
-  } catch (error) {
-    console.warn('Failed to get MCP tools:', error);
-    return [];
-  }
-}
-
-/**
- * Gets all available tools (custom + MCP + Skills).
+ * Gets all available tools (custom + Skills).
  * Optionally filters tools based on settings (e.g., ClawdBot tools).
  */
 export async function getAllTools(settings?: Partial<AISettings>): Promise<import('./toolDefinitions').ToolDefinition[]> {
@@ -59,8 +46,6 @@ export async function getAllTools(settings?: Partial<AISettings>): Promise<impor
     console.log(`[getAllTools] Filtered to ${customTools.length} allowed tools`);
   }
 
-  const mcpTools = await getMCPTools();
-
   // Get skill tools if ClawdBot is enabled
   let skillTools: import('./toolDefinitions').ToolDefinition[] = [];
   if (settings?.clawdbotEnabled) {
@@ -72,7 +57,7 @@ export async function getAllTools(settings?: Partial<AISettings>): Promise<impor
     }
   }
 
-  return [...customTools, ...mcpTools, ...skillTools];
+  return [...customTools, ...skillTools];
 }
 
 /**

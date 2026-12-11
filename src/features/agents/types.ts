@@ -9,6 +9,18 @@
  */
 export type AgentStatus = 'idle' | 'running' | 'paused' | 'completed' | 'error' | 'stopped';
 
+export type ToolGrantDecision = 'allow' | 'ask' | 'deny';
+
+export interface BotApprovalRequest {
+  id: string;
+  botId: string;
+  botName: string;
+  toolName: string;
+  args: Record<string, any>;
+  reason: string;
+  timestamp: number;
+}
+
 /**
  * Agent types available in the system.
  */
@@ -54,6 +66,14 @@ export interface AgentConfig {
    * High risk changes (deletes, overwrites) always wait, whatever this is set to.
    */
   approvalPolicy?: ApprovalPolicy;
+  /** Durable Bot AI & governance fields (OpenBot-style) */
+  aiConnectionId?: string;
+  model?: string;
+  thinkingEffort?: 'low' | 'medium' | 'high';
+  standingInstructions?: string;
+  toolGrants?: Record<string, ToolGrantDecision>;
+  allowAutomations?: boolean;
+  isCustom?: boolean;
 }
 
 /**

@@ -1,0 +1,230 @@
+/**
+ * Dialog for creating or editing a durable Bot profile with:
+ * - AI Connection & model selection
+ * - Thinking effort
+ * - Standing instructions
+ * - Per-tool approval grants & automation access
+ */
+
+import { useEffect, useState } from 'react';
+import { Bot, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import type { AgentConfig, ToolGrantDecision } from '../types';
+import { aiConnectionService } from '../../ai-connections/aiConnectionService';
+import type { AiConnectionSummary, ThinkingEffort } from '../../ai-connections/types';
+
+interface BotProfileDialogProps {
+  open: boolean;
+  initialBot?: AgentConfig | null;
+  onClose: () => void;
+  onSave: (data: {
+    name: string;
+    description: string;
+    aiConnectionId?: string;
+    model?: string;
+    thinkingEffort: ThinkingEffort;
+    standingInstructions?: string;
+    allowAutomations: boolean;
+    toolGrants: Record<string, ToolGrantDecision>;
+  }) => void;
+}
+
+const KEY_TOOLS = [
+  'analyze_directory',
+  'organize_files',
+  'delete_files',
+  'execute_terminal_command',
+  'create_workflow',
+  'run_workflow',
+];
+
+export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfileDialogProps) {
+  const [connections, setConnections] = useState<AiConnectionSummary[]>([]);
+  const [name, setName] = useState(initialBot?.name ?? '');
+  const [description, setDescription] = useState(initialBot?.description ?? '');
+  const [aiConnectionId, setAiConnectionId] = useState(initialBot?.aiConnectionId ?? '');
+  const [model, setModel] = useState(initialBot?.model ?? '');
+  const [thinkingEffort, setThinkingEffort] = useState<ThinkingEffort>(
+    initialBot?.thinkingEffort ?? 'medium',
+  );
+  const [standingInstructions, setStandingInstructions] = useState(
+    initialBot?.standingInstructions ?? '',
+  );
+  const [allowAutomations, setAllowAutomations] = useState(initialBot?.allowAutomations ?? true);
+  const [toolGrants, setToolGrants] = useState<Record<string, ToolGrantDecision>>(
+    initialBot?.toolGrants ?? {},
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    void aiConnectionService.refresh().then(setConnections);
+    setName(initialBot?.name ?? '');
+    setDescription(initialBot?.description ?? '');
+    setAiConnectionId(initialBot?.aiConnectionId ?? '');
+    setModel(initialBot?.model ?? '');
+    setThinkingEffort(initialBot?.thinkingEffort ?? 'medium');
+    setStandingInstructions(initialBot?.standingInstructions ?? '');
+    setAllowAutomations(initialBot?.allowAutomations ?? true);
+    setToolGrants(initialBot?.toolGrants ?? {});
+  }, [open, initialBot]);
+
+  if (!open) return null;
+
+  const setGrant = (tool: string, decision: ToolGrantDecision) => {
+    setToolGrants((prev) => ({ ...prev, [tool]: decision }));
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="w-full max-w-lg rounded-xl border border-border bg-card text-card-foreground shadow-xl max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-border p-4">
+          <div className="flex items-center gap-2">
+            <Bot className="h-5 w-5 text-primary" />
+            <h2 className="font-semibold text-base text-foreground">
+              {initialBot ? `Configure ${initialBot.name}` : 'Create New Bot'}
+            </h2>
+          </div>
+          <Button size="icon" variant="ghost" onClick={onClose}>
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <div className="p-4 space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="bot-name">Bot Name</Label>
+            <Input
+              id="bot-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Media Archivist"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="bot-desc">Role / Description</Label>
+            <Input
+              id="bot-desc"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="What this Bot specializes in"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="bot-conn">AI Connection</Label>
+              <select
+                id="bot-conn"
+                value={aiConnectionId}
+                onChange={(e) => setAiConnectionId(e.target.value)}
+                className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm text-foreground"
+              >
+                <option value="">Workspace Default</option>
+                {connections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.defaultModel})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="bot-effort">Thinking Effort</Label>
+              <select
+                id="bot-effort"
+                value={thinkingEffort}
+                onChange={(e) => setThinkingEffort(e.target.value as ThinkingEffort)}
+                className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm text-foreground"
+              >
+                <option value="low">Low (Fast)</option>
+                <option value="medium">Medium (Balanced)</option>
+                <option value="high">High (Deep Reasoning)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="bot-model">Model Override (optional)</Label>
+            <Input
+              id="bot-model"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              placeholder="Leave blank to use connection default"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="bot-instructions">Standing Instructions</Label>
+            <Textarea
+              id="bot-instructions"
+              rows={3}
+              value={standingInstructions}
+              onChange={(e) => setStandingInstructions(e.target.value)}
+              placeholder="Persistent rules, naming conventions, or automation preferences for this Bot..."
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border border-border p-3">
+            <div>
+              <div className="text-sm font-medium text-foreground">Automations Access</div>
+              <div className="text-xs text-muted-foreground">
+                Allow this Bot to create, schedule, and run workflows.
+              </div>
+            </div>
+            <Switch checked={allowAutomations} onCheckedChange={setAllowAutomations} />
+          </div>
+
+          <div className="space-y-2">
+            <Label>Tool Approval Policy</Label>
+            <div className="space-y-1.5 rounded-lg border border-border p-2.5">
+              {KEY_TOOLS.map((tool) => {
+                const val = toolGrants[tool] ?? 'ask';
+                return (
+                  <div key={tool} className="flex items-center justify-between gap-2 text-xs">
+                    <code className="font-mono text-foreground">{tool}</code>
+                    <select
+                      value={val}
+                      onChange={(e) => setGrant(tool, e.target.value as ToolGrantDecision)}
+                      className="h-7 rounded border border-input bg-background px-2 text-xs text-foreground"
+                    >
+                      <option value="allow">Allow</option>
+                      <option value="ask">Ask</option>
+                      <option value="deny">Deny</option>
+                    </select>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-border p-4">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!name.trim()}
+            onClick={() => {
+              onSave({
+                name: name.trim(),
+                description: description.trim(),
+                aiConnectionId: aiConnectionId || undefined,
+                model: model.trim() || undefined,
+                thinkingEffort,
+                standingInstructions: standingInstructions.trim() || undefined,
+                allowAutomations,
+                toolGrants,
+              });
+              onClose();
+            }}
+          >
+            Save Bot
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

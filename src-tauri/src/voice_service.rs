@@ -40,7 +40,7 @@ pub struct TranscribeRequest {
     pub device: Option<String>,
     pub compute_type: Option<String>,
     // VibeVoice-ASR support
-    pub provider: Option<String>, // "faster-whisper" or "vibevoice-asr"
+    pub provider: Option<String>, // "faster-whisper" (local STT)
     pub hotwords: Option<Vec<String>>, // Custom terms for VibeVoice accuracy
     pub enable_diarization: Option<bool>, // Enable speaker identification
     pub stream: Option<bool>, // Streaming mode

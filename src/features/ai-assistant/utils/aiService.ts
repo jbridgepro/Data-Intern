@@ -8,8 +8,9 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import type { AISettings, FileOperation, DirectoryAnalysis, DEFAULT_CONTEXT_SETTINGS } from '../types';
+import { ToolExecutionService } from '../services/ToolExecutionService';
+import { formatBytes } from '@/lib/formatBytes';
 import { getAllTools, executeTool, type ToolContext, type ToolResult } from './toolsRegistry';
-import { executeMCPTool, isMCPTool, parseMCPToolName } from './mcpIntegration';
 import {
   isFileCreationRequest,
   parseFileCreationRequest,
@@ -41,6 +42,7 @@ import {
   type OpenRouterMessage,
 } from './openRouterService';
 import { DEFAULT_OPENROUTER_SETTINGS } from '../types';
+import { aiConnectionService } from '../../ai-connections/aiConnectionService';
 
 let anthropicClient: Anthropic | null = null;
 
@@ -699,23 +701,11 @@ async function processCommandWithAnthropicProvider(
           });
 
           // Execute the tool
-          let toolResult: ToolResult;
-
-          if (isMCPTool(toolName)) {
-            // Execute MCP tool
-            const parsed = parseMCPToolName(toolName);
-            if (parsed) {
-              toolResult = await executeMCPTool(parsed.server, parsed.tool, toolArgs);
-            } else {
-              toolResult = {
-                success: false,
-                error: `Invalid MCP tool name: ${toolName}`,
-              };
-            }
-          } else {
-            // Execute custom tool
-            toolResult = await executeTool(toolName, toolArgs, context);
-          }
+          const { result: toolResult } = await ToolExecutionService.executeToolCall(
+            toolName,
+            toolArgs,
+            context,
+          );
 
           // Update execution status
           execution.status = toolResult.success ? 'success' : 'error';
@@ -1434,18 +1424,6 @@ async function processCommandWithOpenRouterProvider(
 
     // Create tool executor function
     const toolExecutor = async (toolName: string, args: Record<string, any>): Promise<any> => {
-      // Check if this is an MCP tool
-      if (isMCPTool(toolName)) {
-        const parsed = parseMCPToolName(toolName);
-        if (!parsed) {
-          throw new Error(`Invalid MCP tool name: ${toolName}`);
-        }
-        const { server, tool } = parsed;
-        const result = await executeMCPTool(server, tool, args);
-        return result;
-      }
-
-      // Execute regular tool
       const result: ToolResult = await executeTool(toolName, args, toolContext);
       if (!result.success) {
         throw new Error(result.error || 'Tool execution failed');
@@ -1528,16 +1506,7 @@ async function processCommandWithOpenRouterProvider(
 
         let jsonResult: ToolResult;
         try {
-          if (isMCPTool(parsedJson.tool)) {
-            const parsed = parseMCPToolName(parsedJson.tool);
-            if (!parsed) {
-              jsonResult = { success: false, error: `Invalid MCP tool name: ${parsedJson.tool}` };
-            } else {
-              jsonResult = await executeMCPTool(parsed.server, parsed.tool, jsonArgs);
-            }
-          } else {
-            jsonResult = await executeTool(parsedJson.tool, jsonArgs, toolContext);
-          }
+          jsonResult = await executeTool(parsedJson.tool, jsonArgs, toolContext);
         } catch (error: any) {
           jsonResult = { success: false, error: error.message || 'Tool execution failed' };
         }
@@ -2155,17 +2124,6 @@ function generateFallbackSuggestion(analysis: DirectoryAnalysis): string {
   }
   return `Your directory has ${analysis.totalFiles} files. Consider organizing by file type or date to improve organization.`;
 }
-
-/**
- * Formats bytes to human-readable format.
- */
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-}
-
 /**
  * Gets a human-readable description for a tool execution.
  */
@@ -2572,6 +2530,20 @@ export async function listAvailableModels(
  * reason when the provider isn't set up or fails.
  */
 export async function completeWithAI(system: string, user: string, settings: AISettings, maxTokens = 4096): Promise<string> {
+  const activeConnectionId = aiConnectionService.getActiveConnectionId();
+  if (activeConnectionId) {
+    const resp = await aiConnectionService.complete({
+      connectionId: activeConnectionId,
+      model: settings.model || undefined,
+      thinkingEffort: aiConnectionService.getThinkingEffort(),
+      systemPrompt: system,
+      messages: [{ role: 'user', content: user }],
+      temperature: 0.2,
+      maxTokens,
+    });
+    if (resp.content) return resp.content;
+  }
+
   if (settings.provider === 'ollama') {
     const baseUrl = settings.ollamaBaseUrl || 'http://localhost:11434';
     const model = settings.ollamaModel || settings.model || 'llama3.2:3b';

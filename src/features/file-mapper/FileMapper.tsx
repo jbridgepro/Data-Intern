@@ -95,7 +95,6 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { fileMapperInfo } from "@/components/layout/toolInfoContent";
 import { CancellationTokenSource } from "./utils/cancellationToken";
 import { Progress } from "@/components/ui/progress";
-/* JobContext available if needed: import { useJobs } from "@/contexts/JobContext"; */
 
 /* ──────────────────────────── Visualization Definitions ──────────────────────────── */
 

@@ -5,6 +5,7 @@
 
 import { useMemo } from 'react';
 import { FileSystemNode } from '../utils/fileSystemScanner';
+import { flattenVisibleTree } from '@/lib/flattenTree';
 
 export interface FlatNode {
   node: FileSystemNode;
@@ -14,43 +15,16 @@ export interface FlatNode {
   isExpanded: boolean;
 }
 
-/**
- * Flattens a tree structure into a list of visible nodes
- * Only includes nodes that should be visible based on expansion state
- *
- * @param root The root node of the tree
- * @param expandedPaths Set of paths that are currently expanded
- * @returns Flat array of visible nodes with depth information
- */
 export function flattenVisibleNodes(
   root: FileSystemNode,
   expandedPaths: Set<string>
 ): FlatNode[] {
-  const result: FlatNode[] = [];
-  let globalIndex = 0;
-
-  const traverse = (node: FileSystemNode, depth: number) => {
-    const hasChildren = node.isDirectory && node.children && node.children.length > 0;
-    const isExpanded = expandedPaths.has(node.path);
-
-    result.push({
-      node,
-      depth,
-      index: globalIndex++,
-      hasChildren: hasChildren || false,
-      isExpanded,
-    });
-
-    // Only traverse children if node is expanded
-    if (isExpanded && hasChildren && node.children) {
-      for (const child of node.children) {
-        traverse(child, depth + 1);
-      }
-    }
-  };
-
-  traverse(root, 0);
-  return result;
+  return flattenVisibleTree(root, {
+    getPath: (node) => node.path,
+    getChildren: (node) => node.children,
+    hasChildren: (node) => Boolean(node.isDirectory && node.children && node.children.length > 0),
+    expandedPaths,
+  });
 }
 
 /**

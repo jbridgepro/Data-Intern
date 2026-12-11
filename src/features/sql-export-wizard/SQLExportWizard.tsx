@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
+import { formatFileSize as formatBytesLabel } from "@/lib/formatBytes";
 import {
   Database,
   Download,
@@ -131,10 +132,8 @@ export function SQLExportWizard() {
   const currentWizardStep = activeConnection ? (selectedDatabase ? 3 : 2) : 1;
 
   const formatFileSize = (bytes?: number): string => {
-    if (!bytes && bytes !== 0) return "—";
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    if (bytes === undefined) return "—";
+    return formatBytesLabel(bytes);
   };
 
   const formatLastUpdated = (value?: string): string => {

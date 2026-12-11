@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { Terminal } from "@/features/terminal/Terminal";
-import { usePanelConfiguration } from "@/features/panel-configuration/hooks/usePanelConfiguration";
+import { usePanelConfigurationContext } from "@/features/panel-configuration/contexts/PanelConfigurationContext";
 
 interface BottomPanelProps {
   /** Whether the panel is visible */
@@ -27,7 +27,7 @@ interface BottomPanelProps {
 type PanelTab = "terminal" | "problems" | "output";
 
 export const BottomPanel = ({ isVisible, onClose, isMinimized, onToggleMinimize }: BottomPanelProps) => {
-  const { configuration, setBottomPanelTab } = usePanelConfiguration();
+  const { configuration, setBottomPanelTab } = usePanelConfigurationContext();
   const activeTab = configuration.bottomPanelActiveTab || "terminal";
 
   if (!isVisible) return null;

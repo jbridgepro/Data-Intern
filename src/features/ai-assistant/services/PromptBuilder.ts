@@ -8,6 +8,7 @@
 import type { DirectoryAnalysis } from '../types';
 import type { ToolDefinition } from '../utils/toolsRegistry';
 import { getConversationalSystemPrompt, generateJsonCommandModePrompt } from '../utils/aiGuidelines';
+import { formatBytes } from '@/lib/formatBytes';
 
 export class PromptBuilder {
     /**
@@ -287,24 +288,17 @@ export class PromptBuilder {
     private static formatDirectoryAnalysis(directoryAnalysis: any): string {
         let prompt = `Directory Analysis:\n`;
         prompt += `- Total files: ${directoryAnalysis.totalFiles}\n`;
-        prompt += `- Total size: ${this.formatBytes(directoryAnalysis.totalSize)}\n`;
+        prompt += `- Total size: ${formatBytes(directoryAnalysis.totalSize)}\n`;
         prompt += `- Organization score: ${directoryAnalysis.organizationScore}/100\n\n`;
 
         if (directoryAnalysis.fileTypes && directoryAnalysis.fileTypes.length > 0) {
             prompt += `File types:\n`;
             directoryAnalysis.fileTypes.slice(0, 5).forEach((type: any) => {
-                prompt += `- ${type.extension}: ${type.count} files (${this.formatBytes(type.totalSize)})\n`;
+                prompt += `- ${type.extension}: ${type.count} files (${formatBytes(type.totalSize)})\n`;
             });
             prompt += `\n`;
         }
         return prompt;
-    }
-
-    private static formatBytes(bytes: number): string {
-        if (bytes < 1024) return `${bytes} B`;
-        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`;
-        if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-        return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
     }
 
     /**

@@ -283,38 +283,3 @@ export interface ImportTemplate {
   createdAt: Date;
   lastUsed?: Date;
 }
-
-export interface SavedQuery {
-  id: string;
-  name: string;
-  query: string;
-  database?: string;
-  isFavorite?: boolean;
-  createdAt: Date;
-  lastUsed?: Date;
-}
-
-// Scheduled Export Types
-export interface ScheduledExport {
-  id: string;
-  name: string;
-  query?: string;
-  table?: string;
-  configuration: ExportConfiguration;
-  schedule: {
-    type: "daily" | "weekly" | "monthly" | "custom";
-    time: string;
-    daysOfWeek?: number[];
-    dayOfMonth?: number;
-    cronExpression?: string;
-  };
-  destination: string;
-  format: ExportFormat;
-  isEnabled: boolean;
-  lastRun?: Date;
-  lastResult?: {
-    success: boolean;
-    rowsExported: number;
-    error?: string;
-  };
-}

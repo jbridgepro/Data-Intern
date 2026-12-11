@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { motion } from "framer-motion";
-import { usePanelConfiguration } from "../hooks/usePanelConfiguration";
+import { usePanelConfigurationContext } from "../contexts/PanelConfigurationContext";
 import { ViewMode, PanelPosition } from "../types";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -63,7 +63,7 @@ export const PanelConfiguration = ({
     applyViewModePreset,
     saveCustomViewMode,
     deleteCustomViewMode,
-  } = usePanelConfiguration();
+  } = usePanelConfigurationContext();
 
   const [isAddingMode, setIsAddingMode] = useState(false);
   const [newModeName, setNewModeName] = useState("");

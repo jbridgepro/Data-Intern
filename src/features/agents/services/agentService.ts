@@ -5,11 +5,19 @@
  * This service can be used by both React components and AI Assistant tools.
  */
 
-import type { AgentConfig, AgentState, AgentLog, AgentTrigger } from '../types';
+import type {
+  AgentConfig,
+  AgentState,
+  AgentLog,
+  AgentTrigger,
+  BotApprovalRequest,
+  ToolGrantDecision,
+} from '../types';
 import { DEFAULT_AGENTS } from '../agentRegistry';
 import { getAgentExecutor } from '../utils/agentExecutors';
 import type { AgentExecutionContext } from '../utils/agentExecutors';
 import { approvalStore } from './approvalStore';
+import { runBotWithTools, type ApprovalDecision, type BotRunResult } from '../utils/botRunner';
 
 /**
  * Global agent storage (simplified for service layer).
@@ -494,6 +502,84 @@ class AgentService {
     return Array.from(this.agentStates.values()).filter(
       state => state.status === 'running' || state.status === 'paused'
     );
+  }
+
+  /**
+   * Creates a custom durable Bot profile.
+   */
+  createCustomBot(
+    input: Pick<AgentConfig, 'name' | 'description'> & Partial<AgentConfig>,
+  ): AgentConfig {
+    const id = `bot-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const bot: AgentConfig = {
+      id,
+      type: input.type || 'task-agent',
+      name: input.name,
+      description: input.description,
+      enabled: true,
+      allowAutomations: input.allowAutomations ?? true,
+      isCustom: true,
+      aiConnectionId: input.aiConnectionId,
+      model: input.model,
+      thinkingEffort: input.thinkingEffort ?? 'medium',
+      standingInstructions: input.standingInstructions,
+      toolGrants: input.toolGrants ?? {},
+      params: input.params ?? {},
+    };
+    this.agents.set(id, bot);
+    this.saveAgents();
+    return bot;
+  }
+
+  /**
+   * Deletes a custom Bot profile.
+   */
+  deleteCustomBot(id: string): boolean {
+    const bot = this.agents.get(id);
+    if (!bot || !bot.isCustom) return false;
+    this.stopAgent(id);
+    this.agents.delete(id);
+    this.agentStates.delete(id);
+    this.saveAgents();
+    return true;
+  }
+
+  /**
+   * Updates a single tool grant for a Bot (e.g., from "Always allow for this Bot").
+   */
+  updateBotGrant(id: string, toolName: string, decision: ToolGrantDecision) {
+    const bot = this.agents.get(id);
+    if (!bot) return;
+    this.agents.set(id, {
+      ...bot,
+      toolGrants: {
+        ...(bot.toolGrants ?? {}),
+        [toolName]: decision,
+      },
+    });
+    this.saveAgents();
+  }
+
+  /**
+   * Runs a Bot with full access to tools & automations via its configured BYOAI connection.
+   */
+  async runBotPrompt(
+    id: string,
+    prompt: string,
+    currentDirectory: string,
+    onApprovalNeeded?: (request: BotApprovalRequest) => Promise<ApprovalDecision>,
+  ): Promise<BotRunResult> {
+    const bot = this.agents.get(id);
+    if (!bot) {
+      throw new Error(`Bot "${id}" not found.`);
+    }
+    return runBotWithTools({
+      bot,
+      prompt,
+      currentDirectory,
+      onApprovalNeeded,
+      onGrantUpdated: (toolName, decision) => this.updateBotGrant(id, toolName, decision),
+    });
   }
 }
 

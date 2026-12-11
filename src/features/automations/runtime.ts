@@ -32,7 +32,10 @@ export function stepTools() {
   return TOOLS.filter(t => !NOT_IN_STEPS.has(t.name));
 }
 
-function needsOk(toolName: string): boolean {
+function needsOk(toolName: string, botGrants?: Record<string, 'allow' | 'ask' | 'deny'>): boolean {
+  const grant = botGrants?.[toolName];
+  if (grant === 'allow') return false;
+  if (grant === 'ask' || grant === 'deny') return true;
   const settings = loadSavedAISettings();
   if (settings.toolPermissions) toolPermissionManager.updateSettings(settings.toolPermissions);
   return toolPermissionManager.checkPermission(toolName).requiresConfirmation;
@@ -40,9 +43,14 @@ function needsOk(toolName: string): boolean {
 
 /**
  * Run an automation now. `byPerson`: someone pressed Run (risky steps ask them); otherwise a
- * schedule started it (risky steps are refused).
+ * schedule started it (risky steps are refused unless the Bot's toolGrants explicitly allow them).
  */
-export async function runAutomation(w: Workflow, parameters: Record<string, any>, byPerson: boolean): Promise<WorkflowExecution> {
+export async function runAutomation(
+  w: Workflow,
+  parameters: Record<string, any>,
+  byPerson: boolean,
+  botGrants?: Record<string, 'allow' | 'ask' | 'deny'>,
+): Promise<WorkflowExecution> {
   await workflowManager.initialize();
   const settings = loadSavedAISettings();
   const folder = parameters.targetPath ?? parameters.trigger?.folder ?? '';
@@ -54,7 +62,10 @@ export async function runAutomation(w: Workflow, parameters: Record<string, any>
     return result;
   };
   const confirmStep = async (step: WorkflowStep, args: Record<string, any>) => {
-    if (!needsOk(step.toolName)) return true;
+    if (botGrants?.[step.toolName] === 'deny') {
+      throw new Error(`"${step.name}" is denied by the Bot's tool policy.`);
+    }
+    if (!needsOk(step.toolName, botGrants)) return true;
     if (!byPerson) {
       throw new Error(`"${step.name}" needs your OK (${toolPermissionManager.getToolDisplayName(step.toolName)}), so a scheduled run can't do it. Run it by hand, or allow the tool without confirmation in AI settings.`);
     }

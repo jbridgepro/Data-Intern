@@ -10,7 +10,6 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { VoiceSettings, VoiceRecognitionResult, VoiceState } from './types';
 import { AudioRecorder } from './utils/audioRecorder';
-import { SileroVAD } from './utils/sileroVAD';
 
 /**
  * Voice service class.
@@ -25,7 +24,6 @@ export class VoiceService {
   private isListening = false;
   private isPaused = false;
   private audioRecorder: AudioRecorder | null = null;
-  private sileroVAD: SileroVAD | null = null;
   // Use browser-safe timeout type instead of NodeJS.Timeout
   private recordingInterval: ReturnType<typeof setTimeout> | null = null;
   private onAudioLevel?: (level: number) => void;
@@ -301,58 +299,6 @@ export class VoiceService {
       this.isListening = true;
       this.setState('listening');
 
-      // Initialize Silero VAD if Advanced VAD is enabled
-      if (this.settings.advancedVAD) {
-        console.log('[Voice] Initializing Silero VAD (Advanced mode)...');
-        this.sileroVAD = new SileroVAD({
-          sensitivity: this.settings.vadSensitivity || 'medium',
-          adaptiveThreshold: this.settings.adaptiveThreshold ?? true,
-        });
-
-        this.sileroVAD.setCallbacks({
-          onSpeechStart: () => {
-            console.log('[SileroVAD] Speech started');
-            this.isVoiceActive = true;
-            if (this.onVoiceActivity) this.onVoiceActivity(true);
-            if (this.currentState !== 'speaking') {
-              this.setState('listening');
-            }
-            // Handle barge-in
-            if (this.currentState === 'speaking' && this.settings.allowInterruptions) {
-              this.stopSpeaking();
-              this.setState('listening');
-            }
-          },
-          onSpeechEnd: async (audio: Float32Array) => {
-            console.log('[SileroVAD] Speech ended, processing...');
-            this.isVoiceActive = false;
-            if (this.onVoiceActivity) this.onVoiceActivity(false);
-
-            // Convert Silero's audio to base64 and transcribe
-            if (this.settings.activationMode === 'continuous' && this.isListening && !this.isPaused) {
-              const audioBase64 = SileroVAD.audioToBase64Wav(audio);
-              await this.transcribeAudioData(audioBase64);
-            }
-          },
-          onError: (error) => {
-            console.error('[SileroVAD] Error:', error);
-            // Fall back to amplitude-based VAD
-            console.warn('[Voice] Falling back to amplitude-based VAD');
-          },
-        });
-
-        try {
-          await this.sileroVAD.start();
-          console.log('[Voice] Silero VAD started successfully');
-        } catch (sileroError) {
-          console.error('[Voice] Failed to start Silero VAD:', sileroError);
-          console.warn('[Voice] Falling back to amplitude-based VAD');
-          this.sileroVAD = null;
-        }
-      }
-
-      // No more fixed interval loop!
-
     } catch (error: any) {
       console.error('Failed to start Faster-Whisper listening:', error);
       this.setState('idle');
@@ -426,42 +372,6 @@ export class VoiceService {
   }
 
   /**
-   * Transcribes pre-captured audio data (used by Silero VAD).
-   * Unlike processConversationTurn, this doesn't flush from the recorder.
-   */
-  private async transcribeAudioData(audioBase64: string) {
-    if (!audioBase64 || audioBase64.length === 0) {
-      console.debug('No audio data to transcribe');
-      return;
-    }
-
-    // Prevent concurrent processing
-    if (this.isProcessingTurn) {
-      console.debug('Already processing a turn, skipping...');
-      return;
-    }
-
-    this.isProcessingTurn = true;
-
-    try {
-      if (this.currentState !== 'speaking') {
-        this.setState('processing');
-      }
-
-      await this.transcribeWithFasterWhisper(audioBase64);
-    } catch (error: any) {
-      console.warn('Error transcribing audio data:', error.message || error);
-      if (this.isListening) {
-        this.setState('listening');
-      } else {
-        this.setState('idle');
-      }
-    } finally {
-      this.isProcessingTurn = false;
-    }
-  }
-
-  /**
    * Stops listening for voice input.
    */
   async stopListening() {
@@ -489,12 +399,6 @@ export class VoiceService {
         // Don't throw - just log and reset state
       }
 
-      // Stop Silero VAD if active
-      if (this.sileroVAD) {
-        await this.sileroVAD.stop();
-        this.sileroVAD = null;
-      }
-
       this.audioRecorder = null;
       this.isListening = false;
       this.currentAudioLevel = 0;
@@ -517,18 +421,16 @@ export class VoiceService {
   }
 
   /**
-   * Transcribes audio using Faster-Whisper or VibeVoice-ASR via Tauri backend.
+   * Transcribes audio using Faster-Whisper via Tauri backend.
    */
   private async transcribeWithFasterWhisper(audioBase64: string) {
     try {
-      // Validate audio data
       if (!audioBase64 || audioBase64.length === 0) {
         console.warn('Empty audio data provided for transcription');
         this.setState('idle');
         return;
       }
 
-      // Check minimum size (base64 encoded audio should be at least a few KB)
       if (audioBase64.length < 1000) {
         console.warn('Audio data is too short for transcription');
         this.setState('idle');
@@ -539,58 +441,25 @@ export class VoiceService {
 
       const serviceUrl = this.settings.voiceServiceUrl || 'http://127.0.0.1:8765';
       const language = this.settings.language === 'auto' ? null : this.settings.language;
+      const provider = 'faster-whisper';
+      const timeoutMs = 30000;
 
-      // Determine provider - use vibevoice-asr if explicitly set, otherwise default to faster-whisper
-      const provider = this.settings.provider === 'vibevoice-asr' ? 'vibevoice-asr' : 'faster-whisper';
-
-      // VibeVoice-specific parameters
-      const hotwords = this.settings.vibevoiceHotwords || null;
-      const enableDiarization = this.settings.vibevoiceEnableDiarization ?? true;
-
-      // Add timeout for transcription (60 seconds for VibeVoice which may need to download model)
-      const timeoutMs = provider === 'vibevoice-asr' ? 120000 : 30000;
-
-      // Route to Remote VibeVoice if configured (External vLLM service)
-      // We assume it's external if the URL is different from the default Python backend port 8765
-      // OR if we explicitly detect a VibeVoice/vLLM URL pattern
-      const isExternalService = serviceUrl && !serviceUrl.includes(':8765');
-
-      if (provider === 'vibevoice-asr' && isExternalService) {
-        await this.transcribeWithVibeVoiceRemote(audioBase64, serviceUrl, language, hotwords, enableDiarization);
-        return;
-      }
-
-      // Streaming support
       let unlisten: (() => void) | undefined;
       const currentTranscript = { text: '' };
 
       try {
         unlisten = await listen<any>('transcription-stream', (event) => {
           const payload = event.payload;
-          if (!payload) return;
+          if (!payload || payload.type !== 'segment') return;
 
-          if (payload.type === 'token') {
-            // VibeVoice token
-            currentTranscript.text += payload.text;
-            if (this.onTranscript) {
-              this.onTranscript({
-                text: currentTranscript.text,
-                confidence: 0.9,
-                isFinal: false,
-                interimResults: [currentTranscript.text]
-              });
-            }
-          } else if (payload.type === 'segment') {
-            // Faster-Whisper segment
-            currentTranscript.text += payload.text;
-            if (this.onTranscript) {
-              this.onTranscript({
-                text: currentTranscript.text,
-                confidence: payload.confidence || 0.8,
-                isFinal: false,
-                interimResults: [currentTranscript.text]
-              });
-            }
+          currentTranscript.text += payload.text;
+          if (this.onTranscript) {
+            this.onTranscript({
+              text: currentTranscript.text,
+              confidence: payload.confidence || 0.8,
+              isFinal: false,
+              interimResults: [currentTranscript.text]
+            });
           }
         });
       } catch (err) {
@@ -617,8 +486,6 @@ export class VoiceService {
         language,
         serviceUrl,
         provider,
-        hotwords,
-        enableDiarization,
         stream: true,
       });
 
@@ -720,8 +587,8 @@ export class VoiceService {
         return;
       }
 
-      // Automatic fallback to browser-stt only if connection errors and NOT VibeVoice (since VibeVoice is often remote)
-      if (this.recognition && (errorMessage.includes('connect') || errorMessage.includes('ECONNREFUSED')) && this.settings.provider !== 'vibevoice-asr') {
+      // Automatic fallback to browser-stt on connection errors
+      if (this.recognition && (errorMessage.includes('connect') || errorMessage.includes('ECONNREFUSED'))) {
         console.log('Falling back to browser-stt provider due to connection error');
         // Update settings to use browser-stt
         this.updateSettings({ provider: 'browser-stt' });
@@ -740,173 +607,6 @@ export class VoiceService {
       if (this.isListening && this.settings.provider === 'faster-whisper') {
         this.setState('listening');
       } else if (!this.isListening) {
-        this.setState('idle');
-      }
-    }
-  }
-
-  /**
-   * Transcribe using VibeVoice-ASR via remote OpenAI-compatible API (vLLM).
-   */
-  private async transcribeWithVibeVoiceRemote(
-    audioBase64: string,
-    serviceUrl: string,
-    language: string | null,
-    hotwords: string[] | null,
-    enableDiarization: boolean
-  ) {
-    try {
-      this.setState('processing');
-
-      // Construct endpoint URL
-      let endpoint = serviceUrl;
-      if (!endpoint.endsWith('/v1/chat/completions')) {
-        // Try to handle common base URL patterns
-        if (endpoint.endsWith('/v1')) {
-          endpoint = `${endpoint}/chat/completions`;
-        } else if (!endpoint.endsWith('/')) {
-          endpoint = `${endpoint}/v1/chat/completions`;
-        } else {
-          endpoint = `${endpoint}v1/chat/completions`;
-        }
-      }
-
-      // Prepare payload matches VibeVoice vLLM test_api.py format
-      // It expects audio_url with data URI format
-      const mimeType = "audio/wav"; // We always send WAV from flushAudio
-      const dataUrl = `data:${mimeType};base64,${audioBase64}`;
-
-      const payload = {
-        model: "vibevoice",
-        messages: [
-          {
-            role: "system",
-            content: "You are a helpful assistant that transcribes audio input into text output in JSON format."
-          },
-          {
-            role: "user",
-            content: [
-              { type: "audio_url", audio_url: { url: dataUrl } },
-              { type: "text", text: hotwords && hotwords.length > 0 ? `Please transcribe this audio. Context: ${hotwords.join(', ')}` : "Please transcribe this audio." }
-            ]
-          }
-        ],
-        max_tokens: 32768,
-        temperature: 0.0,
-        stream: true
-      };
-
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload)
-      });
-
-      if (!response.ok) {
-        throw new Error(`Service returned ${response.status}: ${response.statusText}`);
-      }
-
-      if (!response.body) {
-        throw new Error('No response body for streaming');
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let accumulatedText = "";
-
-      // Stream processing
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value);
-        const lines = chunk.split('\n');
-
-        for (const line of lines) {
-          if (line.startsWith('data: ') && line !== 'data: [DONE]') {
-            try {
-              const data = JSON.parse(line.slice(6));
-              const content = data.choices?.[0]?.delta?.content || "";
-              if (content) {
-                accumulatedText += content;
-
-                // Notify progress
-                if (this.onTranscript) {
-                  this.onTranscript({
-                    text: accumulatedText,
-                    confidence: 0.9,
-                    isFinal: false,
-                    interimResults: [accumulatedText]
-                  });
-                }
-              }
-            } catch (e) {
-              // Ignore parse errors for partial chunks
-            }
-          }
-        }
-      }
-
-      // Parsing final result (Segments & Diarization)
-      // Logic mirrored from Python backend (parse_vibevoice_output)
-      const segments: Array<{ start: number, end: number, text: string, speaker?: string, confidence: number }> = [];
-      const pattern = /\[([^\]]+)\]\s*\((\d+:\d+)-(\d+:\d+)\):\s*(.+?)(?=\[|$)/gs;
-      let match;
-
-      while ((match = pattern.exec(accumulatedText)) !== null) {
-        const [_, speaker, startTime, endTime, text] = match;
-
-        const parseTime = (t: string) => {
-          const parts = t.split(':');
-          if (parts.length === 2) {
-            return parseInt(parts[0]) * 60 + parseInt(parts[1]);
-          }
-          return 0;
-        };
-
-        const segment = {
-          text: text.trim(),
-          start: parseTime(startTime),
-          end: parseTime(endTime),
-          confidence: 0.95,
-          speaker: enableDiarization ? speaker.trim() : undefined
-        };
-        segments.push(segment);
-      }
-
-      // If text exists but no segments found (maybe raw text mode), create one segment
-      if (segments.length === 0 && accumulatedText.trim()) {
-        segments.push({
-          text: accumulatedText.trim(),
-          start: 0,
-          end: 0,
-          confidence: 0.9
-        });
-      }
-
-      // Clean up text if segments were found (rebuild from segments for clean output)
-      const finalText = segments.length > 0
-        ? segments.map(s => s.text).join(" ")
-        : accumulatedText.trim();
-
-      if (this.onTranscript) {
-        this.onTranscript({
-          text: finalText,
-          confidence: 0.95,
-          isFinal: true,
-          interimResults: undefined
-        });
-      }
-
-    } catch (error: any) {
-      console.error('Remote VibeVoice error:', error);
-      throw error;
-    } finally {
-      if (this.isListening) {
-        this.setState('listening');
-      } else {
         this.setState('idle');
       }
     }

@@ -11,12 +11,10 @@ mod voice_service;
 mod sql_service;
 mod search_service;
 mod curator_service;
-
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
+mod loopback_redirect;
+mod ai_vault;
+mod provider_oauth;
+mod ai_proxy;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -33,7 +31,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            greet,
             voice_service::transcribe_audio,
             voice_service::synthesize_speech,
             voice_service::check_voice_service_health,
@@ -51,6 +48,17 @@ pub fn run() {
             curator_service::update_curation_checkpoint,
             curator_service::get_curation_checkpoint,
             curator_service::estimate_curation_cost,
+            ai_vault::list_ai_connections,
+            ai_vault::save_ai_connection,
+            ai_vault::delete_ai_connection,
+            ai_vault::migrate_legacy_ai_settings,
+            provider_oauth::begin_provider_sign_in,
+            provider_oauth::finish_provider_sign_in,
+            provider_oauth::complete_manual_sign_in,
+            provider_oauth::cancel_provider_sign_in,
+            ai_proxy::ai_complete,
+            ai_proxy::test_ai_connection,
+            ai_proxy::list_connection_models,
         ])
         .run(tauri::generate_context!());
 

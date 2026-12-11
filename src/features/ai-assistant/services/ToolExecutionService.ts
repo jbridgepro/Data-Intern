@@ -6,7 +6,6 @@
 
 import { executeTool } from '../utils/toolsRegistry';
 import type { ToolResult, ToolContext } from '../utils/toolsRegistry';
-import { executeMCPTool, isMCPTool, parseMCPToolName } from '../utils/mcpIntegration';
 import type { ToolExecutionInfo } from '../components/ToolExecutionCard';
 import type { ReasoningStep } from '../components/ReasoningChain';
 
@@ -31,21 +30,7 @@ export class ToolExecutionService {
         let toolResult: ToolResult;
 
         try {
-            if (isMCPTool(toolName)) {
-                // Execute MCP tool
-                const parsed = parseMCPToolName(toolName);
-                if (parsed) {
-                    toolResult = await executeMCPTool(parsed.server, parsed.tool, toolArgs);
-                } else {
-                    toolResult = {
-                        success: false,
-                        error: `Invalid MCP tool name: ${toolName}`,
-                    };
-                }
-            } else {
-                // Execute custom tool
-                toolResult = await executeTool(toolName, toolArgs, context);
-            }
+            toolResult = await executeTool(toolName, toolArgs, context);
         } catch (error: any) {
             console.error(`Error executing tool ${toolName}:`, error);
             toolResult = {

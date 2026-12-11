@@ -102,16 +102,7 @@ interface OperationControlsProps {
   } | null;
 }
 
-/**
- * Formats a file size in bytes to a human-readable string
- */
-const formatFileSize = (bytes: number): string => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`;
-  if (bytes < 1024 * 1024 * 1024)
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-};
+import { formatFileSize } from "@/lib/formatBytes";
 
 /**
  * OperationControls serves as the header section of the right panel in

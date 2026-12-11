@@ -29,6 +29,8 @@ import { cn } from "@/lib/utils";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { AIProvider } from "../types";
 import { listOllamaModels } from "../utils/ollamaService";
+import { aiConnectionService } from "../../ai-connections/aiConnectionService";
+import type { AiConnectionSummary, ThinkingEffort } from "../../ai-connections/types";
 
 interface ChatInputProps {
   value: string;
@@ -97,6 +99,21 @@ export const ChatInput = ({
   const [recentFolders, setRecentFolders] = useState<RecentFolder[]>([]);
   const [ollamaModels, setOllamaModels] = useState<string[]>([]);
   const [isLoadingOllamaModels, setIsLoadingOllamaModels] = useState(false);
+  const [vaultConnections, setVaultConnections] = useState<AiConnectionSummary[]>([]);
+  const [activeVaultId, setActiveVaultId] = useState<string | null>(() =>
+    aiConnectionService.getActiveConnectionId(),
+  );
+  const [thinkingEffort, setThinkingEffort] = useState<ThinkingEffort>(() =>
+    aiConnectionService.getThinkingEffort(),
+  );
+
+  useEffect(() => {
+    void aiConnectionService.initialize();
+    return aiConnectionService.subscribe((list) => {
+      setVaultConnections(list);
+      setActiveVaultId(aiConnectionService.getActiveConnectionId());
+    });
+  }, []);
   const [ollamaConnectionError, setOllamaConnectionError] = useState<
     string | null
   >(null);
@@ -476,6 +493,42 @@ export const ChatInput = ({
 
           {/* Right Side - AI Model Selector, Voice, and Send */}
           <div className="flex items-center gap-1.5 shrink-0 relative">
+            {vaultConnections.length > 0 && (
+              <select
+                aria-label="Active AI Connection"
+                value={activeVaultId ?? ""}
+                onChange={(e) => {
+                  const id = e.target.value || null;
+                  aiConnectionService.setActiveConnectionId(id);
+                  setActiveVaultId(id);
+                }}
+                disabled={disabled || isProcessing}
+                className="h-7 max-w-[130px] rounded-full border border-border bg-background px-2 text-[11px] text-foreground truncate"
+                title="Switch BYOAI / Subscription Connection"
+              >
+                {vaultConnections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <select
+              aria-label="Thinking Effort"
+              value={thinkingEffort}
+              onChange={(e) => {
+                const next = e.target.value as ThinkingEffort;
+                setThinkingEffort(next);
+                aiConnectionService.setThinkingEffort(next);
+              }}
+              disabled={disabled || isProcessing}
+              className="h-7 rounded-full border border-border bg-background px-2 text-[11px] text-foreground"
+              title="Thinking Effort"
+            >
+              <option value="low">Low</option>
+              <option value="medium">Med</option>
+              <option value="high">High</option>
+            </select>
             {/* AI Model Selector */}
             {provider === "ollama" ? (
               // Ollama: Model selector dropdown - Compact version

@@ -23,6 +23,7 @@ import { generateRenameOperation } from './renameIntelligence';
 import { executeFileOperation } from './fileOperations';
 import { toolOrchestrator } from './toolOrchestrator';
 import { directoryCache } from './directoryCache';
+import { formatBytes } from '@/lib/formatBytes';
 import { toolPermissionManager } from './toolPermissions';
 import {
   operationHistory,
@@ -1373,17 +1374,6 @@ function matchPattern(filename: string, pattern: string, caseSensitive: boolean 
 
   const regex = new RegExp(`^${regexPattern}$`);
   return regex.test(fn);
-}
-
-/**
- * Format bytes to human-readable string
- */
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
 }
 
 /**

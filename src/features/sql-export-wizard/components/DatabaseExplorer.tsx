@@ -5,6 +5,8 @@
  * Tree view of databases, tables, views, procedures, and functions
  */
 
+import { formatFileSize } from "@/lib/formatBytes";
+
 import { useState } from "react";
 import {
   Database,
@@ -165,12 +167,6 @@ export function DatabaseExplorer({
       newExpanded.add(nodeId);
     }
     setExpandedNodes(newExpanded);
-  };
-
-  const formatFileSize = (bytes: number): string => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
   const renderTreeNode = (
