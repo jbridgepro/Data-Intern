@@ -2369,8 +2369,8 @@ export function loadSavedAISettings(): AISettings | null {
 
 /**
  * One-shot text completion with whichever provider the user configured
- * (Anthropic, Ollama or OpenRouter). Throws with a readable message if no
- * provider is set up. `modelOverride` lets a single agent use its own model.
+ * (AI Connection, Anthropic, Ollama or OpenRouter). Supports both an options
+ * object and positional `(system, user, settings, maxTokens)` arguments.
  */
 export async function completeWithAI(options: {
   system: string;
@@ -2379,25 +2379,76 @@ export async function completeWithAI(options: {
   temperature?: number;
   modelOverride?: string;
   settings?: AISettings | null;
-}): Promise<string> {
-  const settings = options.settings ?? loadSavedAISettings();
+}): Promise<string>;
+export async function completeWithAI(
+  system: string,
+  user: string,
+  settings: AISettings,
+  maxTokens?: number
+): Promise<string>;
+export async function completeWithAI(
+  systemOrOptions:
+    | string
+    | {
+        system: string;
+        prompt: string;
+        maxTokens?: number;
+        temperature?: number;
+        modelOverride?: string;
+        settings?: AISettings | null;
+      },
+  user?: string,
+  positionalSettings?: AISettings,
+  positionalMaxTokens = 4096
+): Promise<string> {
+  const isPositional = typeof systemOrOptions === 'string';
+  const system = isPositional ? systemOrOptions : systemOrOptions.system;
+  const prompt = isPositional ? (user ?? '') : systemOrOptions.prompt;
+  const settings = isPositional
+    ? positionalSettings
+    : (systemOrOptions.settings ?? loadSavedAISettings());
+  const maxTokens = isPositional
+    ? positionalMaxTokens
+    : (systemOrOptions.maxTokens ?? 1024);
+  const temperature = isPositional ? 0.2 : (systemOrOptions.temperature ?? 0.3);
+  const modelOverride = isPositional ? undefined : systemOrOptions.modelOverride;
+
+  const activeConnectionId = aiConnectionService.getActiveConnectionId();
+  if (activeConnectionId) {
+    const resp = await aiConnectionService.complete({
+      connectionId: activeConnectionId,
+      model: modelOverride || settings?.model || undefined,
+      thinkingEffort: aiConnectionService.getThinkingEffort(),
+      systemPrompt: system,
+      messages: [{ role: 'user', content: prompt }],
+      temperature,
+      maxTokens,
+    });
+    if (resp.content) return resp.content;
+  }
+
   if (!settings) {
     throw new Error('No AI provider is configured. Set one up in AI Assistant settings.');
   }
-  const maxTokens = options.maxTokens ?? 1024;
-  const temperature = options.temperature ?? 0.3;
   const messages = [
-    { role: 'system', content: options.system },
-    { role: 'user', content: options.prompt },
+    { role: 'system', content: system },
+    { role: 'user', content: prompt },
   ];
 
   if (settings.provider === 'ollama') {
     const baseUrl = settings.ollamaBaseUrl || 'http://localhost:11434';
-    const model = options.modelOverride || settings.ollamaModel || settings.model || 'llama3.2:3b';
+    const model = modelOverride || settings.ollamaModel || settings.model || 'llama3.2:3b';
+    const body: Record<string, unknown> = {
+      model,
+      messages,
+      stream: false,
+      options: { temperature },
+    };
+    if (isPositional) body.format = 'json';
     const res = await fetch(`${baseUrl}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages, stream: false, options: { temperature } }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(`Ollama request failed: ${res.status} ${await res.text()}`);
     const data = await res.json();
@@ -2411,11 +2462,11 @@ export async function completeWithAI(options: {
     if (!anthropicClient) initializeAIClient(settings);
     if (!anthropicClient) throw new Error('Could not initialize the Anthropic client.');
     const response = await anthropicClient.messages.create({
-      model: options.modelOverride || getModelName(settings),
+      model: modelOverride || getModelName(settings),
       max_tokens: maxTokens,
       temperature,
-      system: options.system,
-      messages: [{ role: 'user', content: options.prompt }],
+      system,
+      messages: [{ role: 'user', content: prompt }],
     });
     const text = response.content
       .map(part => (part.type === 'text' ? part.text : ''))
@@ -2438,7 +2489,7 @@ export async function completeWithAI(options: {
         'X-Title': openRouter.siteName || 'File Pro',
       },
       body: JSON.stringify({
-        model: options.modelOverride || openRouter.model || 'anthropic/claude-3.5-sonnet',
+        model: modelOverride || openRouter.model || 'anthropic/claude-3.5-sonnet',
         messages,
         max_tokens: maxTokens,
         temperature,
@@ -2524,77 +2575,4 @@ export async function listAvailableModels(
   }
 }
 
-/**
- * One system + user exchange with the configured provider, returning the text. For features that
- * need one answer rather than a conversation (automations' AI creator). Throws with a readable
- * reason when the provider isn't set up or fails.
- */
-export async function completeWithAI(system: string, user: string, settings: AISettings, maxTokens = 4096): Promise<string> {
-  const activeConnectionId = aiConnectionService.getActiveConnectionId();
-  if (activeConnectionId) {
-    const resp = await aiConnectionService.complete({
-      connectionId: activeConnectionId,
-      model: settings.model || undefined,
-      thinkingEffort: aiConnectionService.getThinkingEffort(),
-      systemPrompt: system,
-      messages: [{ role: 'user', content: user }],
-      temperature: 0.2,
-      maxTokens,
-    });
-    if (resp.content) return resp.content;
-  }
 
-  if (settings.provider === 'ollama') {
-    const baseUrl = settings.ollamaBaseUrl || 'http://localhost:11434';
-    const model = settings.ollamaModel || settings.model || 'llama3.2:3b';
-    const res = await fetch(`${baseUrl}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], stream: false, format: 'json' }),
-    });
-    if (!res.ok) throw new Error(`Ollama request failed: ${res.status}. ${(await res.text()) || res.statusText}`);
-    const text = (await res.json())?.message?.content;
-    if (typeof text !== 'string') throw new Error('Invalid response from Ollama');
-    return text;
-  }
-  if (settings.provider === 'anthropic') {
-    if (!settings.apiKey) throw new Error('Anthropic API key is not configured. Set it in AI Assistant settings.');
-    if (!anthropicClient) initializeAIClient(settings);
-    if (!anthropicClient) throw new Error('The Anthropic client could not be started.');
-    const response = await anthropicClient.messages.create({
-      model: getModelName(settings),
-      max_tokens: maxTokens,
-      temperature: 0.2,
-      system,
-      messages: [{ role: 'user', content: user }],
-    });
-    const text = response.content.filter(p => p.type === 'text').map(p => (p as { text: string }).text).join('');
-    if (!text) throw new Error('Empty response from Anthropic');
-    return text;
-  }
-  if (settings.provider === 'openrouter') {
-    const openRouter = settings.openRouter ?? DEFAULT_OPENROUTER_SETTINGS;
-    const apiKey = openRouter.apiKey?.trim();
-    if (!apiKey) throw new Error('OpenRouter API key is not configured. Set it in AI Assistant settings.');
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': openRouter.siteUrl || (typeof window !== 'undefined' ? window.location.origin : ''),
-        'X-Title': openRouter.siteName || 'File Pro',
-      },
-      body: JSON.stringify({
-        model: openRouter.model || 'anthropic/claude-3.5-sonnet',
-        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-        max_tokens: maxTokens,
-        temperature: 0.2,
-      }),
-    });
-    if (!res.ok) throw new Error(`OpenRouter request failed: ${res.status}. ${(await res.text()) || res.statusText}`);
-    const text = (await res.json())?.choices?.[0]?.message?.content;
-    if (typeof text !== 'string') throw new Error('Invalid response from OpenRouter');
-    return text;
-  }
-  throw new Error(`Unsupported AI provider: ${settings.provider}. Pick Ollama, Anthropic or OpenRouter in AI Assistant settings.`);
-}
