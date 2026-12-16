@@ -145,12 +145,12 @@ pub async fn transcribe_audio(
             }
         })?;
 
-    if !response.status().is_success() && stream != Some(true) {
+    if !response.status().is_success() {
         let status = response.status();
         let error_text = response.text().await.unwrap_or_else(|_| {
             format!("HTTP {}: Transcription request failed", status.as_u16())
         });
-        
+
         return Ok(TranscribeResponse {
             success: false,
             text: None,
@@ -228,13 +228,13 @@ pub async fn transcribe_audio(
         if let Some(resp) = final_response {
             return Ok(resp);
         } else {
-             return Ok(TranscribeResponse {
-                success: true,
-                text: Some("".to_string()),
+            return Ok(TranscribeResponse {
+                success: false,
+                text: None,
                 language: None,
                 language_probability: None,
                 segments: None,
-                error: None,
+                error: Some("Transcription stream ended before completion.".to_string()),
                 provider: None,
                 speakers: None,
             });

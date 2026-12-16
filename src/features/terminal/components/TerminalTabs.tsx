@@ -1,290 +1,436 @@
 // File path: ./src/features/terminal/components/TerminalTabs.tsx
-// Front-end: Terminal tabs management component
+// Front-end: Persistent multi-tab PTY terminal shell with WAI-ARIA tablist,
+// Settings synchronization, Light/Dark themes, font zoom, and tab renaming.
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
+  Terminal as TerminalIcon,
   Plus,
   X,
-  Settings,
-  Download,
-  Upload,
-  Terminal as TerminalIcon,
+  Palette,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
 } from "lucide-react";
-import { PageHeader } from "../../../components/layout/PageHeader";
-import { terminalInfo } from "../../../components/layout/toolInfoContent";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { terminalInfo } from "@/components/layout/toolInfoContent";
 import { TerminalSession } from "./TerminalSession";
-import {
-  TerminalTheme,
-  getTheme,
-  terminalThemes,
-} from "../utils/terminalThemes";
-import {
-  loadTheme,
-  saveTheme,
-  exportHistory,
-  importHistory,
-  loadHistory,
-  saveHistory,
-} from "../utils/terminalStorage";
-import { useTerminalAliases } from "../hooks/useTerminalAliases";
-import { cn } from "../../../lib/utils";
+import { terminalThemes, getTheme } from "../utils/terminalThemes";
+import { loadTheme, saveTheme } from "../utils/terminalStorage";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 interface TerminalTab {
   id: string;
-  name: string;
-  directory?: string;
+  title: string;
+  cwd?: string;
+}
+
+function generateId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `term-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function readFontSize(): number {
+  try {
+    const raw = localStorage.getItem("terminal-font-size");
+    const parsed = raw ? parseInt(raw, 10) : 13;
+    return Number.isFinite(parsed) && parsed >= 8 && parsed <= 24 ? parsed : 13;
+  } catch {
+    return 13;
+  }
+}
+
+function readScrollback(): number {
+  try {
+    const raw = localStorage.getItem("terminal-scrollback");
+    const parsed = raw ? parseInt(raw, 10) : 3000;
+    return Number.isFinite(parsed) && parsed >= 100 && parsed <= 20000
+      ? parsed
+      : 3000;
+  } catch {
+    return 3000;
+  }
 }
 
 export const TerminalTabs = () => {
-  const [tabs, setTabs] = useState<TerminalTab[]>([
-    { id: "1", name: "Terminal 1" },
+  const [tabs, setTabs] = useState<TerminalTab[]>(() => [
+    { id: generateId(), title: "Shell 1" },
   ]);
-  const [activeTabId, setActiveTabId] = useState<string>("1");
-  const [theme, setTheme] = useState<TerminalTheme>(getTheme(loadTheme()));
-  const [showSettings, setShowSettings] = useState(false);
-  const [showThemeSelector, setShowThemeSelector] = useState(false);
-  const aliases = useTerminalAliases();
+  const [activeTabId, setActiveTabId] = useState<string>(() => tabs[0].id);
 
-  // Load theme on mount
+  const [themeId, setThemeId] = useState<string>(() => {
+    const saved = loadTheme();
+    if (saved) return saved;
+    return document.documentElement.classList.contains("dark")
+      ? "default"
+      : "light";
+  });
+  const [fontSize, setFontSize] = useState<number>(() => readFontSize());
+  const [scrollback, setScrollback] = useState<number>(() => readScrollback());
+
+  const [showThemePicker, setShowThemePicker] = useState(false);
+  const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const themePickerRef = useRef<HTMLDivElement>(null);
+
+  // Sync with Settings page changes via storage event
   useEffect(() => {
-    const themeId = loadTheme();
-    setTheme(getTheme(themeId));
-  }, []);
-
-  // Create new tab
-  const createNewTab = () => {
-    const newTabId = String(Date.now());
-    const newTab: TerminalTab = {
-      id: newTabId,
-      name: `Terminal ${tabs.length + 1}`,
-    };
-    setTabs((prev) => [...prev, newTab]);
-    setActiveTabId(newTabId);
-  };
-
-  // Close tab
-  const closeTab = (tabId: string) => {
-    if (tabs.length === 1) {
-      // Don't close the last tab, just reset it
-      return;
-    }
-
-    setTabs((prev) => prev.filter((tab) => tab.id !== tabId));
-
-    if (activeTabId === tabId) {
-      const remainingTabs = tabs.filter((tab) => tab.id !== tabId);
-      setActiveTabId(remainingTabs[0]?.id || "1");
-    }
-  };
-
-  // Change theme
-  const changeTheme = (themeId: string) => {
-    const newTheme = getTheme(themeId);
-    setTheme(newTheme);
-    saveTheme(themeId);
-    setShowThemeSelector(false);
-  };
-
-  // Export history
-  const handleExportHistory = () => {
-    const history = loadHistory();
-    const json = exportHistory(history);
-    const blob = new Blob([json], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `terminal-history-${new Date().toISOString().split("T")[0]}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
-  // Import history
-  const handleImportHistory = () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "application/json";
-    input.onchange = async (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (file) {
-        try {
-          const text = await file.text();
-          const commands = importHistory(text);
-          saveHistory(commands);
-          alert(`Imported ${commands.length} commands from history.`);
-        } catch (error) {
-          alert(
-            `Failed to import history: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        }
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "terminal-theme" && e.newValue) {
+        setThemeId(e.newValue);
+      } else if (e.key === "terminal-font-size") {
+        setFontSize(readFontSize());
+      } else if (e.key === "terminal-scrollback") {
+        setScrollback(readScrollback());
       }
     };
-    input.click();
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
+
+  // Close theme popover on click outside or Escape
+  useEffect(() => {
+    if (!showThemePicker) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        themePickerRef.current &&
+        !themePickerRef.current.contains(e.target as Node)
+      ) {
+        setShowThemePicker(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowThemePicker(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [showThemePicker]);
+
+  const handleThemeChange = useCallback((nextId: string) => {
+    setThemeId(nextId);
+    saveTheme(nextId);
+    setShowThemePicker(false);
+  }, []);
+
+  const updateFontSize = useCallback((nextSize: number) => {
+    const clamped = Math.max(8, Math.min(24, nextSize));
+    setFontSize(clamped);
+    try {
+      localStorage.setItem("terminal-font-size", String(clamped));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const addTab = useCallback(() => {
+    const activeTab = tabs.find((t) => t.id === activeTabId);
+    const newTab: TerminalTab = {
+      id: generateId(),
+      title: `Shell ${tabs.length + 1}`,
+      cwd: activeTab?.cwd,
+    };
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newTab.id);
+  }, [tabs, activeTabId]);
+
+  const closeTab = useCallback(
+    (tabId: string) => {
+      setTabs((prev) => {
+        if (prev.length <= 1) return prev;
+        const idx = prev.findIndex((t) => t.id === tabId);
+        const next = prev.filter((t) => t.id !== tabId);
+        if (activeTabId === tabId) {
+          const nextIdx = Math.min(idx, next.length - 1);
+          setActiveTabId(next[Math.max(0, nextIdx)].id);
+        }
+        return next;
+      });
+    },
+    [activeTabId],
+  );
+
+  const commitRename = (tabId: string) => {
+    const trimmed = renameValue.trim();
+    if (trimmed) {
+      setTabs((prev) =>
+        prev.map((t) => (t.id === tabId ? { ...t, title: trimmed } : t)),
+      );
+    }
+    setRenamingTabId(null);
   };
 
-  const activeTab = tabs.find((tab) => tab.id === activeTabId);
+  // Terminal keyboard shortcuts: Cmd/Ctrl+= zoom in, Cmd/Ctrl+- zoom out, Cmd/Ctrl+0 reset
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod || e.altKey) return;
+      if (e.key === "=" || e.key === "+") {
+        e.preventDefault();
+        updateFontSize(fontSize + 1);
+      } else if (e.key === "-") {
+        e.preventDefault();
+        updateFontSize(fontSize - 1);
+      } else if (e.key === "0" && e.shiftKey) {
+        e.preventDefault();
+        updateFontSize(13);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [fontSize, updateFontSize]);
 
-  // CSS variables for current theme (avoids inline styles for accessibility tooling)
-  const themeStyleVars = [
-    `.terminal-tabs-root {`,
-    `  --terminal-bg: ${theme.colors.background};`,
-    `  --terminal-fg: ${theme.colors.foreground};`,
-    `  --terminal-selection: ${theme.colors.selection};`,
-    `  --terminal-border: ${theme.colors.background};`,
-    `  --terminal-ring: ${theme.colors.brightBlue};`,
-    `}`,
-    ...Object.values(terminalThemes).map(
-      (t) =>
-        `[data-theme-id="${t.id}"] .theme-swatch { background: ${t.colors.background}; border-color: ${t.colors.foreground}; }`,
-    ),
-  ].join("\n");
+  const activeTheme = getTheme(themeId);
 
   return (
-    <div className="terminal-tabs-root flex flex-col h-full bg-background text-foreground">
-      <style dangerouslySetInnerHTML={{ __html: themeStyleVars }} />
+    <div className="flex flex-col h-full bg-background text-foreground">
       <PageHeader
         icon={TerminalIcon}
         title="Terminal"
-        subtitle="Run commands and scripts"
+        subtitle="Interactive PTY shell with multi-tab sessions, ANSI colors, and search"
         info={terminalInfo}
         toolId="terminal"
-      />
-      {/* Tab Bar */}
-      <div className="flex items-center gap-1 p-2 border-b bg-(--terminal-selection) border-(--terminal-border)">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTabId(tab.id)}
-            className={cn(
-              "px-3 py-1 rounded-t-lg text-xs font-medium flex items-center gap-2 transition-colors text-(--terminal-fg)",
-              activeTabId === tab.id
-                ? "bg-(--terminal-bg)"
-                : "bg-(--terminal-selection) bg-opacity-50 hover:bg-opacity-75",
-            )}
-          >
-            <span>{tab.name}</span>
-            {tabs.length > 1 && (
-              <button
+        right={
+          <div className="flex items-center gap-1">
+            {/* Font Zoom Controls */}
+            <div className="hidden sm:flex items-center rounded-lg border border-border bg-card/60 px-1 py-0.5">
+              <Button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  closeTab(tab.id);
-                }}
-                className="hover:bg-opacity-50 rounded p-0.5 text-(--terminal-fg)"
-                aria-label="Close tab"
-                title="Close tab"
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                onClick={() => updateFontSize(fontSize - 1)}
+                aria-label="Decrease terminal font size"
+                title="Decrease font size"
               >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </button>
-        ))}
+                <ZoomOut className="h-3.5 w-3.5" />
+              </Button>
+              <span className="px-1.5 text-[11px] font-mono text-muted-foreground min-w-[34px] text-center">
+                {fontSize}px
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                onClick={() => updateFontSize(fontSize + 1)}
+                aria-label="Increase terminal font size"
+                title="Increase font size"
+              >
+                <ZoomIn className="h-3.5 w-3.5" />
+              </Button>
+              {fontSize !== 13 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                  onClick={() => updateFontSize(13)}
+                  aria-label="Reset terminal font size"
+                  title="Reset to 13px"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </Button>
+              )}
+            </div>
+
+            {/* Theme Picker Popover */}
+            <div ref={themePickerRef} className="relative">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={() => setShowThemePicker((v) => !v)}
+                aria-expanded={showThemePicker}
+                aria-haspopup="menu"
+                aria-label="Select terminal theme"
+              >
+                <Palette className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{activeTheme.name}</span>
+              </Button>
+
+              {showThemePicker && (
+                <div
+                  role="menu"
+                  aria-label="Terminal themes"
+                  className="absolute right-0 top-full mt-1.5 w-56 rounded-xl border border-border bg-popover text-popover-foreground shadow-lg p-1.5 z-50"
+                >
+                  <div className="px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+                    Terminal Theme
+                  </div>
+                  {Object.values(terminalThemes).map((t) => {
+                    const selected = activeTheme.id === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={selected}
+                        onClick={() => handleThemeChange(t.id)}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors",
+                          selected
+                            ? "bg-primary/10 text-primary font-medium"
+                            : "hover:bg-accent hover:text-accent-foreground",
+                        )}
+                      >
+                        <span className="flex items-center gap-2 truncate">
+                          <span
+                            className="h-3.5 w-3.5 rounded-full border border-border shrink-0"
+                            style={{ backgroundColor: t.colors.background }}
+                          />
+                          <span className="truncate">{t.name}</span>
+                        </span>
+                        <span className="text-[10px] uppercase text-muted-foreground">
+                          {t.mode}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        }
+      />
+
+      {/* WAI-ARIA Tab Bar */}
+      <div className="flex items-center gap-1.5 px-3 py-1.5 border-b border-border bg-card/50">
+        <div
+          role="tablist"
+          aria-label="Terminal sessions"
+          className="flex items-center gap-1 flex-1 overflow-x-auto scrollbar-hide"
+        >
+          {tabs.map((tab, index) => {
+            const isSelected = tab.id === activeTabId;
+            const isCloseable = tabs.length > 1;
+            const isRenaming = renamingTabId === tab.id;
+
+            return (
+              <div
+                key={tab.id}
+                className={cn(
+                  "group relative flex items-center rounded-lg border transition-colors shrink-0 max-w-[200px]",
+                  isSelected
+                    ? "bg-primary/10 text-primary border-primary/30 shadow-xs"
+                    : "bg-transparent text-muted-foreground border-transparent hover:bg-muted/70 hover:text-foreground",
+                )}
+              >
+                {isRenaming ? (
+                  <input
+                    autoFocus
+                    value={renameValue}
+                    onChange={(e) => setRenameValue(e.target.value)}
+                    onBlur={() => commitRename(tab.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") commitRename(tab.id);
+                      if (e.key === "Escape") setRenamingTabId(null);
+                    }}
+                    aria-label="Rename terminal tab"
+                    className="w-28 bg-background text-foreground text-xs px-2 py-1 mx-1 my-0.5 rounded border border-ring focus:outline-none"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    tabIndex={isSelected ? 0 : -1}
+                    onClick={() => setActiveTabId(tab.id)}
+                    onDoubleClick={() => {
+                      setRenamingTabId(tab.id);
+                      setRenameValue(tab.title);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowRight") {
+                        e.preventDefault();
+                        setActiveTabId(tabs[(index + 1) % tabs.length].id);
+                      } else if (e.key === "ArrowLeft") {
+                        e.preventDefault();
+                        setActiveTabId(
+                          tabs[(index - 1 + tabs.length) % tabs.length].id,
+                        );
+                      }
+                    }}
+                    title="Double-click to rename tab"
+                    className={cn(
+                      "flex items-center gap-2 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg min-w-0",
+                      isCloseable ? "pl-3 pr-1.5" : "px-3",
+                    )}
+                  >
+                    <TerminalIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{tab.title}</span>
+                  </button>
+                )}
+
+                {isCloseable && !isRenaming && (
+                  <button
+                    type="button"
+                    aria-label={`Close ${tab.title}`}
+                    onClick={() => closeTab(tab.id)}
+                    className={cn(
+                      "mr-1.5 p-0.5 rounded transition-opacity shrink-0 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      isSelected
+                        ? "opacity-70 hover:opacity-100 hover:bg-primary/20"
+                        : "opacity-0 group-hover:opacity-70 hover:opacity-100 hover:bg-muted",
+                    )}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
 
         <button
           type="button"
-          onClick={createNewTab}
-          className="px-2 py-1 rounded text-xs hover:bg-opacity-50 bg-(--terminal-selection) text-(--terminal-fg)"
+          onClick={addTab}
           aria-label="New terminal tab"
-          title="New Terminal Tab"
+          title="New terminal tab"
+          className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
         >
           <Plus className="h-4 w-4" />
         </button>
-
-        <div className="flex-1" />
-
-        {/* Premium Features Menu */}
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setShowSettings(!showSettings)}
-            className="px-2 py-1 rounded text-xs hover:bg-opacity-50 bg-(--terminal-selection) text-(--terminal-fg)"
-            aria-label="Settings"
-            title="Settings"
-          >
-            <Settings className="h-4 w-4" />
-          </button>
-
-          {showSettings && (
-            <div className="absolute right-0 mt-2 p-2 rounded shadow-lg border z-50 min-w-48 bg-(--terminal-bg) border-(--terminal-selection) text-(--terminal-fg)">
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowThemeSelector(!showThemeSelector);
-                    setShowSettings(false);
-                  }}
-                  className="w-full text-left px-2 py-1 rounded hover:bg-opacity-50 text-sm bg-(--terminal-selection) text-(--terminal-fg)"
-                >
-                  Change Theme
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExportHistory}
-                  className="w-full text-left px-2 py-1 rounded hover:bg-opacity-50 text-sm flex items-center gap-2 bg-(--terminal-selection) text-(--terminal-fg)"
-                >
-                  <Download className="h-3 w-3" />
-                  Export History
-                </button>
-                <button
-                  type="button"
-                  onClick={handleImportHistory}
-                  className="w-full text-left px-2 py-1 rounded hover:bg-opacity-50 text-sm flex items-center gap-2 bg-(--terminal-selection) text-(--terminal-fg)"
-                >
-                  <Upload className="h-3 w-3" />
-                  Import History
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
       </div>
 
-      {/* Theme Selector */}
-      {showThemeSelector && (
-        <div className="absolute top-16 right-4 p-4 rounded shadow-lg border z-50 max-w-xs bg-(--terminal-bg) border-(--terminal-selection) text-(--terminal-fg)">
-          <h3 className="text-sm font-bold mb-2">Select Theme</h3>
-          <div className="space-y-1">
-            {Object.values(terminalThemes).map((themeOption) => (
-              <button
-                key={themeOption.id}
-                type="button"
-                data-theme-id={themeOption.id}
-                onClick={() => changeTheme(themeOption.id)}
-                className={cn(
-                  "w-full text-left px-3 py-2 rounded text-sm flex items-center gap-2 text-(--terminal-fg)",
-                  theme.id === themeOption.id &&
-                    "bg-(--terminal-selection) ring-2 ring-(--terminal-ring)",
-                )}
-              >
-                <div className="theme-swatch w-4 h-4 rounded border" />
-                <span>{themeOption.name}</span>
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowThemeSelector(false)}
-            className="mt-2 w-full px-3 py-1 rounded text-sm bg-(--terminal-selection) text-(--terminal-fg)"
-          >
-            Close
-          </button>
-        </div>
-      )}
-
-      {/* Active Terminal Session */}
-      {activeTab && (
-        <div className="flex-1 relative">
-          <TerminalSession
-            key={activeTab.id}
-            sessionId={activeTab.id}
-            theme={theme}
-            onClose={tabs.length > 1 ? () => closeTab(activeTab.id) : undefined}
-            initialDirectory={activeTab.directory}
-          />
-        </div>
-      )}
+      {/* Persistent Terminal Panels — all open tabs stay mounted so PTY processes survive switching */}
+      <div className="flex-1 min-h-0 relative overflow-hidden flex flex-col">
+        {tabs.map((tab) => {
+          const isActive = tab.id === activeTabId;
+          return (
+            <div
+              key={tab.id}
+              role="tabpanel"
+              aria-hidden={!isActive}
+              className={cn(
+                "flex-1 min-h-0 overflow-hidden",
+                isActive ? "flex flex-col" : "hidden",
+              )}
+            >
+              <TerminalSession
+                tabId={tab.id}
+                isActive={isActive}
+                themeId={themeId}
+                fontSize={fontSize}
+                scrollback={scrollback}
+                initialDirectory={tab.cwd}
+                onCwdChange={(cwd) =>
+                  setTabs((prev) =>
+                    prev.map((t) => (t.id === tab.id ? { ...t, cwd } : t)),
+                  )
+                }
+              />
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };

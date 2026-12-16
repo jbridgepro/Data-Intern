@@ -1,778 +1,450 @@
 // File path: ./src/features/terminal/components/TerminalSession.tsx
-// Front-end: Individual terminal session component
+// Front-end: Real interactive PTY terminal powered by @xterm/xterm + Rust portable-pty.
 
-import { useState, useRef, useEffect, useCallback } from "react";
-import { Command } from "@tauri-apps/plugin-shell";
-import { homeDir, join, isAbsolute } from "@tauri-apps/api/path";
-import { cn } from "../../../lib/utils";
-import { TerminalTheme } from "../utils/terminalThemes";
-import { useTerminalAutocomplete } from "../hooks/useTerminalAutocomplete";
-import { useTerminalAliases } from "../hooks/useTerminalAliases";
-import { useTerminalSearch, TerminalLine } from "../hooks/useTerminalSearch";
-import { saveHistory, loadHistory } from "../utils/terminalStorage";
+import { useEffect, useRef, useState, useCallback } from "react";
+import { Terminal as XTerm } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
+import { WebLinksAddon } from "@xterm/addon-web-links";
+import "@xterm/xterm/css/xterm.css";
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import {
+  ChevronDown,
+  ChevronUp,
+  RotateCcw,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
+import { getTheme, toXtermTheme } from "../utils/terminalThemes";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
-interface TerminalSessionProps {
-  sessionId: string;
-  theme: TerminalTheme;
-  onClose?: () => void;
+export interface TerminalSessionProps {
+  tabId: string;
+  isActive: boolean;
+  themeId: string;
+  fontSize: number;
+  scrollback: number;
   initialDirectory?: string;
+  onCwdChange?: (cwd: string) => void;
+  onStatusChange?: (status: "connecting" | "running" | "exited" | "error") => void;
 }
 
-// Built-in commands type
-type BuiltInCommand = (
-  args: string[],
-  currentDir: string,
-  setCurrentDir: (dir: string) => void,
-) => Promise<
-  string | { type: "CLEAR" } | { type: "HISTORY"; history: string[] }
->;
-
-const createBuiltInCommands = (
-  currentDir: string,
-  setCurrentDir: (dir: string) => void,
-  commandHistory: string[],
-  aliases: {
-    getAllAliases: () => Record<string, string>;
-    setAlias: (name: string, command: string) => void;
-  },
-): Record<string, BuiltInCommand> => ({
-  help: async () => {
-    return `FilePro Terminal v2.0 Premium - Available Commands:
-
-Built-in Commands:
-  help              - Show this help message
-  clear             - Clear the terminal screen
-  pwd               - Print current working directory
-  cd <path>         - Change working directory
-  echo <text>       - Print text to terminal
-  history           - Show command history
-  alias <name> <cmd> - Create command alias
-  aliases           - List all aliases
-  theme <name>      - Change terminal theme (premium)
-  search            - Search terminal output (Ctrl+F)
-  export            - Export command history
-  import            - Import command history
-
-Shell Commands:
-  Any other command will be executed in your system shell.
-  Examples: ls, git status, npm install, etc.
-
-Premium Features:
-  - Tab completion (press Tab)
-  - Multiple terminal tabs
-  - Search functionality (Ctrl+F)
-  - Custom themes
-  - Command aliases
-  - History export/import
-
-Use arrow keys (↑/↓) to navigate command history.`;
-  },
-  clear: async () => {
-    return { type: "CLEAR" } as { type: "CLEAR" };
-  },
-  pwd: async () => {
-    return currentDir || "~";
-  },
-  cd: async (
-    args: string[],
-    currentDir: string,
-    setCurrentDir: (dir: string) => void,
-  ) => {
-    if (args.length === 0) {
-      try {
-        const home = await homeDir();
-        const newDir = home || "~";
-        setCurrentDir(newDir);
-        return newDir;
-      } catch (error) {
-        return `Error: Failed to get home directory`;
-      }
-    }
-
-    const targetPath = args[0];
-    let newPath: string;
-
-    if (targetPath === "~" || targetPath.startsWith("~/")) {
-      try {
-        const home = await homeDir();
-        if (!home) {
-          return `Error: Home directory not available`;
-        }
-        if (targetPath === "~") {
-          newPath = home;
-        } else {
-          const relativePath = targetPath.substring(2);
-          newPath = await join(home, relativePath);
-        }
-      } catch (error) {
-        return `Error: Failed to resolve home directory`;
-      }
-    } else {
-      try {
-        const isAbs = await isAbsolute(targetPath);
-        if (isAbs) {
-          newPath = targetPath;
-        } else {
-          if (currentDir && currentDir !== "~") {
-            newPath = await join(currentDir, targetPath);
-          } else {
-            const home = await homeDir();
-            newPath = await join(home || "/", targetPath);
-          }
-        }
-      } catch (error) {
-        return `Error: Failed to resolve path: ${error instanceof Error ? error.message : String(error)}`;
-      }
-    }
-
-    setCurrentDir(newPath);
-    return newPath;
-  },
-  echo: async (args: string[]) => {
-    return args.join(" ");
-  },
-  history: async () => {
-    return { type: "HISTORY", history: commandHistory } as {
-      type: "HISTORY";
-      history: string[];
-    };
-  },
-  alias: async (args: string[]) => {
-    if (args.length === 0) {
-      const allAliases = aliases.getAllAliases();
-      if (Object.keys(allAliases).length === 0) {
-        return "No aliases defined. Use 'alias <name> <command>' to create one.";
-      }
-      return Object.entries(allAliases)
-        .map(([name, cmd]) => `${name}='${cmd}'`)
-        .join("\n");
-    }
-    if (args.length === 1) {
-      // Show specific alias
-      const aliasName = args[0];
-      const allAliases = aliases.getAllAliases();
-      if (allAliases[aliasName]) {
-        return `${aliasName}='${allAliases[aliasName]}'`;
-      }
-      return `Alias '${aliasName}' not found.`;
-    }
-    // Create alias
-    const aliasName = args[0];
-    const aliasCommand = args.slice(1).join(" ");
-    aliases.setAlias(aliasName, aliasCommand);
-    return `Alias '${aliasName}' created: ${aliasCommand}`;
-  },
-  aliases: async () => {
-    const allAliases = aliases.getAllAliases();
-    if (Object.keys(allAliases).length === 0) {
-      return "No aliases defined.";
-    }
-    return Object.entries(allAliases)
-      .map(([name, cmd]) => `${name}='${cmd}'`)
-      .join("\n");
-  },
-});
-
 export const TerminalSession = ({
-  sessionId,
-  theme,
-  onClose,
+  tabId,
+  isActive,
+  themeId,
+  fontSize,
+  scrollback,
   initialDirectory,
+  onCwdChange,
+  onStatusChange,
 }: TerminalSessionProps) => {
-  const [lines, setLines] = useState<TerminalLine[]>([
-    {
-      id: "welcome",
-      type: "info",
-      content: `Welcome to FilePro Terminal v2.0 Premium - Session ${sessionId}`,
-      timestamp: new Date(),
-    },
-    {
-      id: "help-hint",
-      type: "info",
-      content:
-        "Type 'help' for available commands. Press Tab for autocomplete, Ctrl+F to search.",
-      timestamp: new Date(),
-    },
-  ]);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const termRef = useRef<XTerm | null>(null);
+  const fitAddonRef = useRef<FitAddon | null>(null);
+  const searchAddonRef = useRef<SearchAddon | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [currentCommand, setCurrentCommand] = useState("");
-  const [commandHistory, setCommandHistory] = useState<string[]>(loadHistory());
-  const [historyIndex, setHistoryIndex] = useState(-1);
-  const [currentDirectory, setCurrentDirectory] = useState<string>(
-    initialDirectory || "",
+  const [status, setStatus] = useState<"connecting" | "running" | "exited" | "error">("connecting");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchCaseSensitive, setSearchCaseSensitive] = useState(false);
+  const [searchRegex, setSearchRegex] = useState(false);
+  const [restartNonce, setRestartNonce] = useState(0);
+
+  const updateStatus = useCallback(
+    (next: "connecting" | "running" | "exited" | "error") => {
+      setStatus(next);
+      onStatusChange?.(next);
+    },
+    [onStatusChange],
   );
-  const [isExecuting, setIsExecuting] = useState(false);
-  const [autocompleteSuggestions, setAutocompleteSuggestions] = useState<
-    string[]
-  >([]);
-  const [showAutocomplete, setShowAutocomplete] = useState(false);
-  const [autocompleteIndex, setAutocompleteIndex] = useState(0);
 
-  const terminalRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const autocompleteRef = useRef<HTMLDivElement>(null);
-
-  const { autocomplete, isLoading: isAutocompleteLoading } =
-    useTerminalAutocomplete(currentDirectory);
-  const aliases = useTerminalAliases();
-  const search = useTerminalSearch(lines);
-
-  // Initialize directory
+  // Initialize xterm.js and attach to Rust portable-pty session
   useEffect(() => {
-    const initDirectory = async () => {
-      if (initialDirectory) {
-        setCurrentDirectory(initialDirectory);
-        return;
-      }
+    const container = containerRef.current;
+    if (!container) return;
+
+    let disposed = false;
+    let unlistenOut: UnlistenFn | null = null;
+    let unlistenExit: UnlistenFn | null = null;
+
+    const theme = getTheme(themeId);
+    const term = new XTerm({
+      cursorBlink: true,
+      fontSize,
+      scrollback,
+      fontFamily:
+        '"JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, "Courier New", monospace',
+      theme: toXtermTheme(theme),
+      allowProposedApi: true,
+    });
+
+    const fitAddon = new FitAddon();
+    const searchAddon = new SearchAddon();
+    const webLinksAddon = new WebLinksAddon((_event, uri) => {
+      openUrl(uri).catch(() => window.open(uri, "_blank", "noopener"));
+    });
+
+    term.loadAddon(fitAddon);
+    term.loadAddon(searchAddon);
+    term.loadAddon(webLinksAddon);
+    term.open(container);
+
+    termRef.current = term;
+    fitAddonRef.current = fitAddon;
+    searchAddonRef.current = searchAddon;
+
+    const fitAndNotify = () => {
+      if (disposed || !container.offsetWidth || !container.offsetHeight) return;
       try {
-        const home = await homeDir();
-        setCurrentDirectory(home || "~");
-      } catch (error) {
-        console.error("Failed to get home directory:", error);
-        setCurrentDirectory("~");
+        fitAddon.fit();
+        invoke("terminal_resize", {
+          tabId,
+          cols: term.cols,
+          rows: term.rows,
+        }).catch(() => {});
+      } catch {
+        // Ignore fit errors when hidden
       }
     };
-    initDirectory();
-  }, [initialDirectory]);
 
-  // Auto-scroll
+    // Initial fit on next frame
+    requestAnimationFrame(fitAndNotify);
+
+    // Forward user input (including Ctrl+C, arrow keys, TUI keys) to PTY
+    const dataDisposable = term.onData((data) => {
+      invoke("terminal_write", { tabId, data }).catch(() => {});
+    });
+
+    const resizeDisposable = term.onResize(({ cols, rows }) => {
+      invoke("terminal_resize", { tabId, cols, rows }).catch(() => {});
+    });
+
+    // ResizeObserver for container layout / split / sidebar resize
+    const resizeObserver = new ResizeObserver(() => {
+      fitAndNotify();
+    });
+    resizeObserver.observe(container);
+
+    // Start PTY session in Rust
+    const startSession = async () => {
+      updateStatus("connecting");
+      setErrorMessage(null);
+      try {
+        unlistenOut = await listen<string>(`terminal-output-${tabId}`, (event) => {
+          if (!disposed) {
+            term.write(event.payload);
+          }
+        });
+
+        unlistenExit = await listen<boolean>(`terminal-exit-${tabId}`, () => {
+          if (!disposed) {
+            updateStatus("exited");
+            term.writeln("\r\n\x1b[90m[Shell session exited]\x1b[0m");
+          }
+        });
+
+        const resolvedCwd = await invoke<string>("terminal_create", {
+          tabId,
+          cwd: initialDirectory || null,
+          cols: term.cols || 80,
+          rows: term.rows || 24,
+        });
+
+        if (!disposed) {
+          onCwdChange?.(resolvedCwd);
+          updateStatus("running");
+          fitAndNotify();
+        }
+      } catch (err) {
+        if (!disposed) {
+          const msg = err instanceof Error ? err.message : String(err);
+          setErrorMessage(msg);
+          updateStatus("error");
+          term.writeln(`\x1b[31mFailed to start shell: ${msg}\x1b[0m`);
+        }
+      }
+    };
+
+    startSession();
+
+    return () => {
+      disposed = true;
+      resizeObserver.disconnect();
+      dataDisposable.dispose();
+      resizeDisposable.dispose();
+      unlistenOut?.();
+      unlistenExit?.();
+      invoke("terminal_kill", { tabId }).catch(() => {});
+      term.dispose();
+      termRef.current = null;
+      fitAddonRef.current = null;
+      searchAddonRef.current = null;
+    };
+    // Only recreate PTY when tabId or restartNonce changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabId, restartNonce]);
+
+  // Live theme update without restarting PTY
   useEffect(() => {
-    if (terminalRef.current && !search.isSearchActive) {
-      terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
+    if (termRef.current) {
+      termRef.current.options.theme = toXtermTheme(getTheme(themeId));
     }
-  }, [lines, search.isSearchActive]);
+  }, [themeId]);
 
-  // Scroll to search match
+  // Live font size & scrollback update without restarting PTY
   useEffect(() => {
-    if (search.currentMatch && terminalRef.current) {
-      const lineElement = document.getElementById(
-        `line-${search.currentMatch.lineId}`,
-      );
-      if (lineElement) {
-        lineElement.scrollIntoView({ behavior: "smooth", block: "center" });
-        lineElement.classList.add("bg-yellow-500", "bg-opacity-20");
-        setTimeout(() => {
-          lineElement.classList.remove("bg-yellow-500", "bg-opacity-20");
-        }, 1000);
+    if (termRef.current) {
+      termRef.current.options.fontSize = fontSize;
+      termRef.current.options.scrollback = scrollback;
+      if (isActive && fitAddonRef.current) {
+        try {
+          fitAddonRef.current.fit();
+        } catch {
+          // ignore
+        }
       }
     }
-  }, [search.currentMatch]);
+  }, [fontSize, scrollback, isActive]);
 
-  // Keyboard shortcuts
+  // Refit & focus when tab becomes active
   useEffect(() => {
+    if (!isActive) return;
+    const id = requestAnimationFrame(() => {
+      try {
+        fitAddonRef.current?.fit();
+        termRef.current?.focus();
+      } catch {
+        // ignore
+      }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [isActive]);
+
+  // Keyboard shortcuts scoped to active terminal: Cmd/Ctrl+F (search), Cmd+K (clear)
+  useEffect(() => {
+    if (!isActive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ctrl+F for search
-      if (e.ctrlKey && e.key === "f") {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && !e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
-        search.startSearch();
-      }
-      // Escape to close search
-      if (e.key === "Escape" && search.isSearchActive) {
-        search.stopSearch();
+        setSearchOpen(true);
+        setTimeout(() => searchInputRef.current?.focus(), 0);
+      } else if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        termRef.current?.clear();
+      } else if (e.key === "Escape" && searchOpen) {
+        setSearchOpen(false);
+        searchAddonRef.current?.clearDecorations();
+        termRef.current?.focus();
       }
     };
-
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [search]);
+  }, [isActive, searchOpen]);
 
-  const handleTerminalClick = () => {
-    inputRef.current?.focus();
-  };
-
-  // Execute command
-  const executeCommand = useCallback(
-    async (command: string) => {
-      if (!command.trim()) return;
-
-      // Expand aliases
-      const expandedCommand = aliases.expandAliases(command);
-
-      setCommandHistory((prev) => {
-        const newHistory = [...prev, command];
-        const limitedHistory = newHistory.slice(-100);
-        // Save to localStorage
-        saveHistory(limitedHistory);
-        return limitedHistory;
-      });
-      setHistoryIndex(-1);
-
-      const commandLine: TerminalLine = {
-        id: `cmd-${Date.now()}`,
-        type: "command",
-        content: expandedCommand,
-        timestamp: new Date(),
-      };
-      setLines((prev) => [...prev, commandLine]);
-
-      const parts = expandedCommand.trim().split(/\s+/);
-      const cmd = parts[0].toLowerCase();
-      const args = parts.slice(1);
-
-      setIsExecuting(true);
-
+  const runSearch = useCallback(
+    (direction: "next" | "prev") => {
+      if (!searchAddonRef.current || !searchQuery) return;
       try {
-        const builtInCommands = createBuiltInCommands(
-          currentDirectory,
-          setCurrentDirectory,
-          commandHistory,
-          aliases,
-        );
-
-        if (builtInCommands[cmd]) {
-          const result = await builtInCommands[cmd](
-            args,
-            currentDirectory,
-            setCurrentDirectory,
-          );
-
-          if (typeof result === "object" && result !== null) {
-            if ("type" in result && result.type === "CLEAR") {
-              setLines([]);
-              setIsExecuting(false);
-              return;
-            }
-
-            if ("type" in result && result.type === "HISTORY") {
-              const historyOutput: TerminalLine = {
-                id: `history-${Date.now()}`,
-                type: "output",
-                content:
-                  result.history.length > 0
-                    ? result.history
-                        .map((cmd, idx) => `${idx + 1}. ${cmd}`)
-                        .join("\n")
-                    : "No command history yet.",
-                timestamp: new Date(),
-              };
-              setLines((prev) => [...prev, historyOutput]);
-              setIsExecuting(false);
-              return;
-            }
-          }
-
-          const outputLine: TerminalLine = {
-            id: `output-${Date.now()}`,
-            type: "output",
-            content: typeof result === "string" ? result : String(result),
-            timestamp: new Date(),
-          };
-          setLines((prev) => [...prev, outputLine]);
-        } else {
-          // Execute shell command
-          try {
-            const platform = navigator.platform.toLowerCase();
-            let shellCommand: string;
-            let shellArgs: string[];
-
-            if (platform.includes("win")) {
-              shellCommand = "cmd.exe";
-              shellArgs = ["/c", expandedCommand];
-            } else {
-              shellCommand = "sh";
-              shellArgs = ["-c", expandedCommand];
-            }
-
-            // Use Command.create() instead of constructor (Tauri v2 API)
-            const process = Command.create(shellCommand, shellArgs);
-
-            const output = await process.execute();
-
-            if (output.stdout) {
-              const stdoutLines = output.stdout
-                .split("\n")
-                .filter((line) => line.trim() !== "");
-              stdoutLines.forEach((line) => {
-                const outputLine: TerminalLine = {
-                  id: `output-${Date.now()}-${Math.random()}`,
-                  type: "output",
-                  content: line,
-                  timestamp: new Date(),
-                };
-                setLines((prev) => [...prev, outputLine]);
-              });
-            }
-
-            if (output.stderr) {
-              const stderrLines = output.stderr
-                .split("\n")
-                .filter((line) => line.trim() !== "");
-              stderrLines.forEach((line: string) => {
-                const errorLine: TerminalLine = {
-                  id: `error-${Date.now()}-${Math.random()}`,
-                  type: "error",
-                  content: line,
-                  timestamp: new Date(),
-                };
-                setLines((prev) => [...prev, errorLine]);
-              });
-            }
-
-            if (
-              !output.stdout &&
-              !output.stderr &&
-              output.code !== undefined &&
-              output.code !== 0
-            ) {
-              const errorLine: TerminalLine = {
-                id: `error-${Date.now()}`,
-                type: "error",
-                content: `Command exited with code ${output.code}`,
-                timestamp: new Date(),
-              };
-              setLines((prev) => [...prev, errorLine]);
-            }
-          } catch (error) {
-            const errorLine: TerminalLine = {
-              id: `error-${Date.now()}`,
-              type: "error",
-              content: `Error executing command: ${error instanceof Error ? error.message : String(error)}`,
-              timestamp: new Date(),
-            };
-            setLines((prev) => [...prev, errorLine]);
-          }
-        }
-      } catch (error) {
-        const errorLine: TerminalLine = {
-          id: `error-${Date.now()}`,
-          type: "error",
-          content: `Error: ${error instanceof Error ? error.message : String(error)}`,
-          timestamp: new Date(),
+        const opts = {
+          caseSensitive: searchCaseSensitive,
+          regex: searchRegex,
         };
-        setLines((prev) => [...prev, errorLine]);
-      } finally {
-        setIsExecuting(false);
+        if (direction === "next") {
+          searchAddonRef.current.findNext(searchQuery, opts);
+        } else {
+          searchAddonRef.current.findPrevious(searchQuery, opts);
+        }
+      } catch {
+        // Invalid regex in search mode — safely ignored
       }
     },
-    [commandHistory, currentDirectory, aliases],
+    [searchQuery, searchCaseSensitive, searchRegex],
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isExecuting || !currentCommand.trim()) return;
-    executeCommand(currentCommand);
-    setCurrentCommand("");
-    setShowAutocomplete(false);
-  };
-
-  // Handle autocomplete
-  const handleAutocomplete = useCallback(async () => {
-    if (!currentCommand.trim()) return;
-
-    const result = await autocomplete(currentCommand);
-
-    if (result.suggestions.length > 0) {
-      if (result.isComplete && result.suggestions.length === 1) {
-        // Complete the command
-        setCurrentCommand(result.suggestions[0]);
-        setShowAutocomplete(false);
-      } else {
-        // Show suggestions
-        setAutocompleteSuggestions(result.suggestions);
-        setShowAutocomplete(true);
-        setAutocompleteIndex(0);
-      }
-    } else {
-      setShowAutocomplete(false);
-    }
-  }, [currentCommand, autocomplete]);
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowUp") {
-      e.preventDefault();
-      if (showAutocomplete && autocompleteSuggestions.length > 0) {
-        setAutocompleteIndex((prev) =>
-          prev > 0 ? prev - 1 : autocompleteSuggestions.length - 1,
-        );
-        return;
-      }
-      if (commandHistory.length > 0) {
-        const newIndex =
-          historyIndex === -1
-            ? commandHistory.length - 1
-            : Math.max(0, historyIndex - 1);
-        setHistoryIndex(newIndex);
-        setCurrentCommand(commandHistory[newIndex]);
-      }
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      if (showAutocomplete && autocompleteSuggestions.length > 0) {
-        setAutocompleteIndex((prev) =>
-          prev < autocompleteSuggestions.length - 1 ? prev + 1 : 0,
-        );
-        return;
-      }
-      if (historyIndex !== -1) {
-        const newIndex = historyIndex + 1;
-        if (newIndex >= commandHistory.length) {
-          setHistoryIndex(-1);
-          setCurrentCommand("");
-        } else {
-          setHistoryIndex(newIndex);
-          setCurrentCommand(commandHistory[newIndex]);
-        }
-      }
-    } else if (e.key === "Tab") {
-      e.preventDefault();
-      handleAutocomplete();
-    } else if (
-      e.key === "Enter" &&
-      showAutocomplete &&
-      autocompleteSuggestions.length > 0
-    ) {
-      e.preventDefault();
-      setCurrentCommand(autocompleteSuggestions[autocompleteIndex]);
-      setShowAutocomplete(false);
-    } else {
-      setShowAutocomplete(false);
-    }
-  };
-
-  const getLineColor = (type: TerminalLine["type"]) => {
-    switch (type) {
-      case "command":
-        return theme.colors.brightBlue;
-      case "output":
-        return theme.colors.brightGreen;
-      case "error":
-        return theme.colors.brightRed;
-      case "info":
-        return theme.colors.brightYellow;
-      default:
-        return theme.colors.brightGreen;
-    }
-  };
-
-  const getPrompt = () => {
-    const dir = currentDirectory || "~";
-    const shortDir = dir.split("/").pop() || dir;
-    return `[${shortDir}] $`;
-  };
-
-  // Highlight search matches
-  const highlightSearchMatches = (
-    content: string,
-    lineId: string,
-  ): React.ReactNode => {
-    if (!search.searchQuery || !search.isSearchActive) {
-      return content;
-    }
-
-    const query = search.searchQuery;
-    const parts = content.split(new RegExp(`(${query})`, "gi"));
-
-    return parts.map((part, index) => {
-      const isMatch = part.toLowerCase() === query.toLowerCase();
-      const isCurrentMatch =
-        search.currentMatch?.lineId === lineId &&
-        content.indexOf(part) === search.currentMatch.matchIndex;
-
-      if (isMatch) {
-        return (
-          <span
-            key={index}
-            className={cn(
-              "bg-yellow-500",
-              isCurrentMatch ? "bg-opacity-50 font-bold" : "bg-opacity-30",
-            )}
-          >
-            {part}
-          </span>
-        );
-      }
-      return part;
-    });
-  };
+  const theme = getTheme(themeId);
 
   return (
     <div
-      className="flex flex-col h-full rounded-xl overflow-hidden font-mono text-sm shadow-lg border"
-      style={{
-        backgroundColor: theme.colors.background,
-        borderColor: theme.colors.selection,
-      }}
-      onClick={handleTerminalClick}
+      className="relative flex flex-col h-full w-full overflow-hidden"
+      style={{ backgroundColor: theme.colors.background }}
     >
-      {/* Terminal Header */}
-      <div
-        className="p-2 flex items-center px-4"
-        style={{ backgroundColor: theme.colors.selection }}
-      >
-        <div className="flex gap-2 mr-4">
-          <div className="w-3 h-3 rounded-full bg-red-500"></div>
-          <div className="w-3 h-3 rounded-full bg-yellow-500"></div>
-          <div className="w-3 h-3 rounded-full bg-green-500"></div>
-        </div>
-        <span style={{ color: theme.colors.foreground }} className="text-xs">
-          Terminal {sessionId}
-        </span>
-        {isExecuting && (
-          <span
-            className="ml-auto text-xs animate-pulse"
-            style={{ color: theme.colors.brightBlue }}
-          >
-            Executing...
-          </span>
-        )}
-        {onClose && (
-          <button
-            onClick={onClose}
-            className="ml-auto text-xs hover:opacity-70"
-            style={{ color: theme.colors.foreground }}
-          >
-            ✕
-          </button>
-        )}
-      </div>
-
-      {/* Search Bar */}
-      {search.isSearchActive && (
+      {/* Floating Search Bar */}
+      {searchOpen && (
         <div
-          className="p-2 flex items-center gap-2 border-b"
-          style={{
-            backgroundColor: theme.colors.selection,
-            borderColor: theme.colors.background,
-          }}
+          role="search"
+          aria-label="Search terminal output"
+          className="absolute top-2.5 right-3 z-20 flex items-center gap-1.5 rounded-lg border border-border bg-popover/95 text-popover-foreground p-1.5 shadow-lg backdrop-blur-md"
         >
-          <input
-            type="text"
-            value={search.searchQuery}
-            onChange={(e) => search.updateSearchQuery(e.target.value)}
-            placeholder="Search..."
-            className="flex-1 px-2 py-1 rounded text-sm"
-            style={{
-              backgroundColor: theme.colors.background,
-              color: theme.colors.foreground,
+          <Search className="h-3.5 w-3.5 text-muted-foreground ml-1 shrink-0" />
+          <Input
+            ref={searchInputRef}
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              if (e.target.value && searchAddonRef.current) {
+                try {
+                  searchAddonRef.current.findNext(e.target.value, {
+                    caseSensitive: searchCaseSensitive,
+                    regex: searchRegex,
+                  });
+                } catch {
+                  // ignore invalid regex while typing
+                }
+              }
             }}
-            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                runSearch(e.shiftKey ? "prev" : "next");
+              } else if (e.key === "Escape") {
+                setSearchOpen(false);
+                searchAddonRef.current?.clearDecorations();
+                termRef.current?.focus();
+              }
+            }}
+            placeholder="Find in terminal..."
+            className="h-7 w-44 text-xs"
+            aria-label="Search query"
           />
-          <span style={{ color: theme.colors.foreground }} className="text-xs">
-            {search.totalMatches > 0
-              ? `${search.currentMatchIndex + 1}/${search.totalMatches}`
-              : "No matches"}
-          </span>
           <button
-            onClick={search.goToPreviousMatch}
-            disabled={search.totalMatches === 0}
-            className="px-2 py-1 rounded text-xs"
-            style={{
-              backgroundColor: theme.colors.background,
-              color: theme.colors.foreground,
-            }}
+            type="button"
+            onClick={() => setSearchCaseSensitive((v) => !v)}
+            aria-pressed={searchCaseSensitive}
+            title="Match Case"
+            className={`px-1.5 py-0.5 text-[11px] font-mono rounded border transition-colors ${
+              searchCaseSensitive
+                ? "bg-primary text-primary-foreground border-primary"
+                : "border-transparent text-muted-foreground hover:bg-muted"
+            }`}
           >
-            ↑
+            Aa
           </button>
           <button
-            onClick={search.goToNextMatch}
-            disabled={search.totalMatches === 0}
-            className="px-2 py-1 rounded text-xs"
-            style={{
-              backgroundColor: theme.colors.background,
-              color: theme.colors.foreground,
-            }}
+            type="button"
+            onClick={() => setSearchRegex((v) => !v)}
+            aria-pressed={searchRegex}
+            title="Use Regular Expression"
+            className={`px-1.5 py-0.5 text-[11px] font-mono rounded border transition-colors ${
+              searchRegex
+                ? "bg-primary text-primary-foreground border-primary"
+                : "border-transparent text-muted-foreground hover:bg-muted"
+            }`}
           >
-            ↓
+            .*
           </button>
-          <button
-            onClick={search.stopSearch}
-            className="px-2 py-1 rounded text-xs"
-            style={{
-              backgroundColor: theme.colors.background,
-              color: theme.colors.foreground,
-            }}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={() => runSearch("prev")}
+            aria-label="Previous match"
+            title="Previous match (Shift+Enter)"
           >
-            Esc
-          </button>
+            <ChevronUp className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={() => runSearch("next")}
+            aria-label="Next match"
+            title="Next match (Enter)"
+          >
+            <ChevronDown className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={() => {
+              setSearchOpen(false);
+              searchAddonRef.current?.clearDecorations();
+              termRef.current?.focus();
+            }}
+            aria-label="Close search"
+          >
+            <X className="h-3.5 w-3.5" />
+          </Button>
         </div>
       )}
 
-      {/* Terminal Output Area */}
+      {/* Exited / Error Banner */}
+      {(status === "exited" || status === "error") && (
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5 bg-destructive/15 border-b border-destructive/30 text-xs text-foreground">
+          <span>
+            {status === "error"
+              ? `Shell error: ${errorMessage || "Unable to start PTY"}`
+              : "Shell session has exited."}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-6 text-xs gap-1"
+            onClick={() => setRestartNonce((n) => n + 1)}
+          >
+            <RotateCcw className="h-3 w-3" />
+            Restart Shell
+          </Button>
+        </div>
+      )}
+
+      {/* xterm.js Mount Container */}
       <div
-        ref={terminalRef}
-        className="flex-1 p-4 overflow-auto"
-        style={{
-          maxHeight: "calc(100% - 80px)",
-          color: theme.colors.foreground,
-        }}
-      >
-        {lines.map((line) => (
-          <div
-            key={line.id}
-            id={`line-${line.id}`}
-            className="mb-1 whitespace-pre-wrap break-words"
-            style={{ color: getLineColor(line.type) }}
-          >
-            {line.type === "command" && (
-              <span style={{ color: theme.colors.brightBlue }}>
-                {getPrompt()}
-              </span>
-            )}
-            {highlightSearchMatches(line.content, line.id)}
-          </div>
-        ))}
+        ref={containerRef}
+        className="flex-1 min-h-0 w-full p-2 overflow-hidden"
+      />
 
-        {/* Autocomplete Suggestions */}
-        {showAutocomplete && autocompleteSuggestions.length > 0 && (
-          <div
-            ref={autocompleteRef}
-            className="absolute mt-1 p-2 rounded border shadow-lg z-10 max-h-48 overflow-auto"
-            style={{
-              backgroundColor: theme.colors.selection,
-              borderColor: theme.colors.background,
-              color: theme.colors.foreground,
-            }}
-          >
-            {autocompleteSuggestions.map((suggestion, index) => (
-              <div
-                key={index}
-                className={cn(
-                  "px-2 py-1 cursor-pointer rounded",
-                  index === autocompleteIndex && "bg-opacity-50",
-                )}
-                style={{
-                  backgroundColor:
-                    index === autocompleteIndex
-                      ? theme.colors.background
-                      : "transparent",
-                }}
-                onClick={() => {
-                  setCurrentCommand(suggestion);
-                  setShowAutocomplete(false);
-                }}
-              >
-                {suggestion}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Current Input Line */}
-        <form
-          onSubmit={handleSubmit}
-          className="flex gap-2 items-center mt-2 relative"
-        >
-          <span style={{ color: theme.colors.brightBlue }}>{getPrompt()}</span>
-          <input
-            ref={inputRef}
-            type="text"
-            value={currentCommand}
-            onChange={(e) => setCurrentCommand(e.target.value)}
-            onKeyDown={handleKeyDown}
-            disabled={isExecuting}
-            className="flex-1 bg-transparent outline-none border-none focus:outline-none"
-            style={{ color: theme.colors.brightGreen }}
-            placeholder={isExecuting ? "Executing command..." : ""}
-            autoFocus
+      {/* Minimal Bottom Action Strip */}
+      <div className="flex items-center justify-between px-3 py-1 border-t border-border/60 bg-card/90 text-muted-foreground text-[11px] select-none shrink-0">
+        <div className="flex items-center gap-2">
+          <span
+            className={`h-2 w-2 rounded-full ${
+              status === "running"
+                ? "bg-emerald-500"
+                : status === "connecting"
+                  ? "bg-amber-500 animate-pulse"
+                  : "bg-destructive"
+            }`}
           />
-          {isExecuting && (
-            <span
-              style={{ color: theme.colors.brightBlue }}
-              className="animate-pulse"
-            >
-              ⏳
-            </span>
-          )}
-        </form>
+          <span className="capitalize">{status}</span>
+          <span className="opacity-50">•</span>
+          <span>PTY Login Shell</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setSearchOpen((v) => !v);
+              setTimeout(() => searchInputRef.current?.focus(), 0);
+            }}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-muted hover:text-foreground transition-colors"
+            title="Search output (⌘F / Ctrl+F)"
+          >
+            <Search className="h-3 w-3" />
+            <span>Find</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => termRef.current?.clear()}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-muted hover:text-foreground transition-colors"
+            title="Clear scrollback (⌘K)"
+          >
+            <Trash2 className="h-3 w-3" />
+            <span>Clear</span>
+          </button>
+        </div>
       </div>
     </div>
   );

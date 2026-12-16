@@ -1,12 +1,13 @@
 /**
  * File path: src/features/sql-export-wizard/utils/sqlAiService.ts
  *
- * Internal SQL AI and schema service wrappers (Tauri commands).
+ * Internal SQL AI, schema, and database listing service wrappers (Tauri commands).
+ * Uses Rust `sql_vault` via `connectionId` — zero double-decryption.
  */
 
 import { invoke } from "@tauri-apps/api/core";
 import { DatabaseConnection, DatabaseTable } from "../types";
-import { decryptPassword } from "./databaseConnection";
+import { buildConnectionParams } from "./databaseConnection";
 
 export type SqlAiJoin = {
   id: string;
@@ -60,19 +61,19 @@ export type SchemaResponse = {
 
 export async function fetchDatabaseSchema(
   connection: DatabaseConnection,
+  databaseOverride?: string,
 ): Promise<SchemaResponse> {
-  const params = {
-    serverType: connection.serverType,
-    server: connection.server,
-    port: connection.port,
-    database: connection.database || connection.defaultDatabase,
-    username: connection.username,
-    password: connection.password ? decryptPassword(connection.password) : undefined,
-    authentication: connection.authentication,
-    trustServerCertificate: connection.trustServerCertificate,
-  };
+  return invoke<SchemaResponse>("get_database_schema", {
+    params: buildConnectionParams(connection, databaseOverride),
+  });
+}
 
-  return invoke<SchemaResponse>("get_database_schema", { params });
+export async function fetchDatabaseList(
+  connection: DatabaseConnection,
+): Promise<string[]> {
+  return invoke<string[]>("list_databases", {
+    params: buildConnectionParams(connection),
+  });
 }
 
 export async function generateSqlFromNaturalLanguage(params: {

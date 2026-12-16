@@ -20,6 +20,7 @@ import { SQLExportWizard } from "./features/sql-export-wizard/SQLExportWizard";
 import { AIFileAssistant } from "./features/ai-assistant/AIFileAssistant";
 import { AICurator } from "./features/ai-curator/AICurator";
 import { Automations } from "./features/automations/Automations";
+import { BotCommandCenter } from "./features/agents/BotCommandCenter";
 import { startAutomationScheduler } from "./features/automations/runtime";
 import { Settings } from "./features/settings/Settings";
 import { AgentSidebar } from "./features/agents/components/AgentSidebar";
@@ -215,7 +216,7 @@ function App() {
       case "empty":
         return <EmptyFiles />;
       case "terminal":
-        return <Terminal />;
+        return null; // Kept persistently mounted below so PTY sessions survive view switches
       case "find-replace":
         return <FindReplace />;
       case "sql-export":
@@ -226,6 +227,8 @@ function App() {
         return <AICurator />;
       case "automations":
         return <Automations />;
+      case "bot-command-center":
+        return <BotCommandCenter />;
       case "settings":
         return (
           <Settings
@@ -354,7 +357,19 @@ function App() {
 
                         {/* Main View Area */}
                         <main className="flex-1 overflow-hidden relative flex flex-col min-h-0 h-full">
-                          <MainLayout>{renderContent()}</MainLayout>
+                          <MainLayout>
+                            {/* Keep Terminal mounted so active PTY sessions persist across sidebar navigation */}
+                            <div
+                              className={
+                                activeTab === "terminal"
+                                  ? "h-full w-full flex flex-col"
+                                  : "hidden"
+                              }
+                            >
+                              <Terminal />
+                            </div>
+                            {activeTab !== "terminal" && renderContent()}
+                          </MainLayout>
                         </main>
 
                         {/* Chat Panel (Right Side) - Resizable; render when minimized so ChatPanel shows its collapsed UI */}

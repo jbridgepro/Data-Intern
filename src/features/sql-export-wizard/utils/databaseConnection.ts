@@ -1,189 +1,137 @@
 /**
  * File path: src/features/sql-export-wizard/utils/databaseConnection.ts
- * 
- * Backend utility for managing database connections
- * Handles connection string building and connection management
+ *
+ * Connection validation, parameter building, masked connection string preview,
+ * and real multi-DB connection testing via Rust `test_database_connection`.
  */
 
-import { DatabaseConnection } from "../types";
+import { invoke } from "@tauri-apps/api/core";
+import { DatabaseConnection, ServerType } from "../types";
 
-/**
- * Builds a connection string based on the connection configuration
- */
-export function buildConnectionString(connection: DatabaseConnection): string {
-  if (connection.connectionString) {
-    return connection.connectionString;
-  }
-
-  const parts: string[] = [];
-
-  // Driver selection based on server type
-  switch (connection.serverType) {
+export function getDefaultPort(serverType: ServerType): number | undefined {
+  switch (serverType) {
     case "mssql":
     case "azure-sql":
-      parts.push("DRIVER={ODBC Driver 17 for SQL Server}");
-      break;
+      return 1433;
     case "mysql":
-      parts.push("DRIVER={MySQL ODBC 8.0 Driver}");
-      break;
+      return 3306;
     case "postgresql":
-      parts.push("DRIVER={PostgreSQL Unicode}");
-      break;
+      return 5432;
+    case "sqlite":
+      return undefined;
   }
+}
 
-  // Server
-  let server = connection.server;
-  if (connection.instance) {
-    server = `${server}\\${connection.instance}`;
+export function buildConnectionParams(
+  connection: Partial<DatabaseConnection>,
+  databaseOverride?: string,
+) {
+  return {
+    connectionId: connection.id || null,
+    serverType: connection.serverType || "mssql",
+    server: connection.server || "",
+    port: connection.port ?? getDefaultPort(connection.serverType || "mssql") ?? null,
+    database:
+      databaseOverride ||
+      connection.database ||
+      connection.defaultDatabase ||
+      null,
+    username: connection.username || null,
+    password: connection.password || null,
+    authentication: connection.authentication || "sql-server",
+    trustServerCertificate: connection.trustServerCertificate ?? true,
+  };
+}
+
+/** Build a safe, masked connection string preview (never exposes plaintext password). */
+export function buildConnectionString(
+  connection: Partial<DatabaseConnection>,
+): string {
+  const type = connection.serverType || "mssql";
+  if (type === "sqlite") {
+    return `sqlite://${connection.database || connection.server || "<select-file.db>"}`;
   }
-  if (connection.port && connection.serverType !== "mssql") {
-    server = `${server}:${connection.port}`;
+  const host = connection.server || "localhost";
+  const port = connection.port ?? getDefaultPort(type);
+  const db = connection.database || connection.defaultDatabase || "";
+  const user = connection.username || "";
+  const maskedPwd = connection.password ? "••••••••" : "";
+
+  if (type === "postgresql") {
+    return `postgresql://${user}${maskedPwd ? `:${maskedPwd}` : ""}@${host}:${port}/${db || "postgres"}`;
   }
-  parts.push(`SERVER=${server}`);
-
-  // Database
-  const database = connection.database || connection.defaultDatabase || "master";
-  parts.push(`DATABASE=${database}`);
-
-  // Authentication
+  if (type === "mysql") {
+    return `mysql://${user}${maskedPwd ? `:${maskedPwd}` : ""}@${host}:${port}/${db}`;
+  }
+  const parts = [`Server=${host}${port ? `,${port}` : ""}`];
+  if (db) parts.push(`Database=${db}`);
   if (connection.authentication === "windows") {
-    parts.push("Trusted_Connection=yes");
-  } else if (connection.authentication === "sql-server") {
-    if (connection.username) {
-      parts.push(`UID=${connection.username}`);
-    }
-    if (connection.password) {
-      parts.push(`PWD=${connection.password}`);
-    }
+    parts.push("Trusted_Connection=True");
+  } else {
+    if (user) parts.push(`User Id=${user}`);
+    if (maskedPwd) parts.push(`Password=${maskedPwd}`);
   }
-
-  // Advanced options
-  if (connection.encrypt !== undefined) {
-    parts.push(`Encrypt=${connection.encrypt ? "yes" : "no"}`);
+  if (connection.trustServerCertificate) {
+    parts.push("TrustServerCertificate=True");
   }
-  if (connection.trustServerCertificate !== undefined) {
-    parts.push(`TrustServerCertificate=${connection.trustServerCertificate ? "yes" : "no"}`);
-  }
-  if (connection.connectionTimeout) {
-    parts.push(`Connection Timeout=${connection.connectionTimeout}`);
-  }
-
   return parts.join(";");
 }
 
-/**
- * Validates a connection configuration
- */
-export function validateConnection(connection: DatabaseConnection): { valid: boolean; error?: string } {
-  if (!connection.name || connection.name.trim() === "") {
-    return { valid: false, error: "Connection name is required" };
+export function validateConnection(connection: Partial<DatabaseConnection>): {
+  valid: boolean;
+  errors: string[];
+  error?: string;
+} {
+  const errors: string[] = [];
+  if (!connection.name?.trim()) {
+    errors.push("Connection name is required");
   }
-
-  if (!connection.server || connection.server.trim() === "") {
-    return { valid: false, error: "Server address is required" };
-  }
-
-  if (connection.authentication === "sql-server") {
-    if (!connection.username || connection.username.trim() === "") {
-      return { valid: false, error: "Username is required for SQL Server authentication" };
+  if (connection.serverType === "sqlite") {
+    if (!connection.database?.trim() && !connection.server?.trim()) {
+      errors.push("SQLite database file path is required");
     }
-    if (!connection.password || connection.password.trim() === "") {
-      return { valid: false, error: "Password is required for SQL Server authentication" };
+  } else {
+    if (!connection.server?.trim()) {
+      errors.push("Server hostname or IP is required");
+    }
+    if (
+      connection.authentication === "sql-server" &&
+      !connection.username?.trim()
+    ) {
+      errors.push("Username is required for SQL authentication");
     }
   }
-
-  if (connection.connectionString && connection.connectionString.trim() === "") {
-    return { valid: false, error: "Connection string cannot be empty" };
-  }
-
-  return { valid: true };
+  return { valid: errors.length === 0, errors, error: errors[0] };
 }
 
-import { invoke } from "@tauri-apps/api/core";
-
-/**
- * Tests a database connection
- */
-export async function testConnection(connection: DatabaseConnection): Promise<{
+export async function testConnection(
+  connection: Partial<DatabaseConnection>,
+): Promise<{
   success: boolean;
   message: string;
   serverVersion?: string;
-  databaseCount?: number;
 }> {
-  // Validate first
-  const validation = validateConnection(connection);
-  if (!validation.valid) {
+  try {
+    const res = await invoke<{
+      success: boolean;
+      message: string;
+      serverVersion?: string;
+    }>("test_database_connection", {
+      params: buildConnectionParams(connection),
+    });
+    return res;
+  } catch (error: unknown) {
     return {
       success: false,
-      message: validation.error || "Connection validation failed",
+      message: error instanceof Error ? error.message : String(error),
     };
   }
-
-  // Only MSSQL is implemented in the backend for now
-  if (connection.serverType === "mssql" || connection.serverType === "azure-sql") {
-    try {
-      interface MssqlTestResponse {
-        success: boolean;
-        message: string;
-        serverVersion?: string;
-      }
-
-      const response = await invoke<MssqlTestResponse>("test_mssql_connection", {
-        params: {
-          server: connection.server,
-          port: connection.port,
-          database: connection.database || connection.defaultDatabase,
-          username: connection.username,
-          password: connection.password,
-          authentication: connection.authentication,
-          trustServerCertificate: connection.trustServerCertificate,
-        }
-      });
-
-      return {
-        success: response.success,
-        message: response.message,
-        serverVersion: response.serverVersion,
-        databaseCount: response.success ? 1 : 0, // We verify connection, so at least 1 DB exists
-      };
-    } catch (error) {
-      return {
-        success: false,
-        message: typeof error === 'string' ? error : JSON.stringify(error),
-      };
-    }
-  }
-
-  // Fallback for other types or mock implementation
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({
-        success: true,
-        message: "Connection successful! (Mock - Backend not implemented for this type yet)",
-        serverVersion: "Mock Server 1.0",
-        databaseCount: 5,
-      });
-    }, 1000);
-  });
 }
 
-/**
- * Encrypts password for storage
- * Note: In production, use proper encryption
- */
+// Legacy no-op exports kept only for backwards type compatibility (passwords now live in Rust sql_vault)
 export function encryptPassword(password: string): string {
-  // Placeholder - in production, use proper encryption (e.g., AES-256)
-  return btoa(password); // Base64 encoding (not secure, just for demo)
+  return password;
 }
-
-/**
- * Decrypts password from storage
- */
-export function decryptPassword(encryptedPassword: string): string {
-  // Placeholder - in production, use proper decryption
-  try {
-    return atob(encryptedPassword);
-  } catch {
-    return "";
-  }
+export function decryptPassword(password: string): string {
+  return password;
 }

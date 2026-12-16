@@ -21,7 +21,8 @@ import { Command, Child } from "@tauri-apps/plugin-shell";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { readFile } from "@tauri-apps/plugin-fs";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   FileText,
   Upload,
@@ -332,6 +333,12 @@ export const FileConverter: React.FC = () => {
 
   const childProcesses = useRef<Map<string, Child>>(new Map());
   const activePreviewJob = useRef<string | null>(null);
+  const previewUrlsRef = useRef<Record<string, string>>({});
+  const tempPreviewPathsRef = useRef<string[]>([]);
+  const cancelledIdsRef = useRef<Set<string>>(new Set());
+  const jobsRef = useRef<ConversionJob[]>(jobs);
+  jobsRef.current = jobs;
+  previewUrlsRef.current = previewUrls;
 
   /* ── Derived ─────────────────────────────────────────────────────────── */
   const selectedJob = useMemo(() => jobs.find(j => j.id === selectedJobId) ?? null, [jobs, selectedJobId]);
@@ -348,10 +355,13 @@ export const FileConverter: React.FC = () => {
 
   useEffect(() => {
     return () => {
-      Object.values(previewUrls).forEach(url => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
+      Object.values(previewUrlsRef.current).forEach(url => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
+      if (tempPreviewPathsRef.current.length > 0) {
+        invoke("fc_cleanup_preview_files", { paths: tempPreviewPathsRef.current }).catch(() => {});
+      }
       childProcesses.current.forEach(child => { try { child.kill(); } catch { /* ignore */ } });
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   /* ── Metadata Fetching ───────────────────────────────────────────────── */
 
@@ -381,11 +391,8 @@ export const FileConverter: React.FC = () => {
           }}));
         }
       } else {
-        const command = Command.create("sh", ["-c", `stat -f "%z" "${filePath}"`]);
-        const output = await command.execute();
-        if (output.code === 0) {
-          setFileMetadata(prev => ({ ...prev, [jobId]: { fileSize: parseInt(output.stdout.trim()) || 0 } }));
-        }
+        const fileSize = await invoke<number>("fc_get_file_size", { path: filePath });
+        setFileMetadata(prev => ({ ...prev, [jobId]: { fileSize } }));
       }
     } catch { /* metadata is optional — silently fail */ }
   }, []);
@@ -416,17 +423,19 @@ export const FileConverter: React.FC = () => {
     setLoadingPreview(true);
     try {
       if (job.type === "audio" || job.type === "video") {
-        /* Read the file as binary and create a blob URL with the correct MIME
-           type. This avoids Tauri asset protocol limitations with HTTP range
-           requests that HTML5 <audio>/<video> elements require for playback. */
-        try {
-          const contents = await readFile(job.filePath);
-          const mimeType = GetMediaMimeType(job.sourceExtension, job.type);
-          const blob = new Blob([contents], { type: mimeType });
-          setPreviewUrls(prev => ({ ...prev, [job.id]: URL.createObjectURL(blob) }));
-        } catch {
-          // Fallback to convertFileSrc if blob read fails
+        // Avoid OOM on large media (>50MB): stream via convertFileSrc instead of readFile
+        const sizeBytes = await invoke<number>("fc_get_file_size", { path: job.filePath }).catch(() => 0);
+        if (sizeBytes > 50 * 1024 * 1024) {
           setPreviewUrls(prev => ({ ...prev, [job.id]: convertFileSrc(job.filePath) }));
+        } else {
+          try {
+            const contents = await readFile(job.filePath);
+            const mimeType = GetMediaMimeType(job.sourceExtension, job.type);
+            const blob = new Blob([contents], { type: mimeType });
+            setPreviewUrls(prev => ({ ...prev, [job.id]: URL.createObjectURL(blob) }));
+          } catch {
+            setPreviewUrls(prev => ({ ...prev, [job.id]: convertFileSrc(job.filePath) }));
+          }
         }
       } else if (job.type === "image") {
         try {
@@ -440,10 +449,12 @@ export const FileConverter: React.FC = () => {
         if (job.filePath.toLowerCase().endsWith(".pdf")) {
           setPreviewUrls(prev => ({ ...prev, [job.id]: convertFileSrc(job.filePath) }));
         } else {
-          const tempPdfPath = `/tmp/preview_${job.id}.pdf`;
-          const cmd = Command.create("sh", ["-c", `cupsfilter "${job.filePath}" > "${tempPdfPath}"`]);
-          const out = await cmd.execute();
-          if (out.code === 0) setPreviewUrls(prev => ({ ...prev, [job.id]: convertFileSrc(tempPdfPath) }));
+          const tempPdfPath = await invoke<string>("fc_create_doc_preview_pdf", {
+            inputPath: job.filePath,
+            jobId: job.id,
+          });
+          tempPreviewPathsRef.current.push(tempPdfPath);
+          setPreviewUrls(prev => ({ ...prev, [job.id]: convertFileSrc(tempPdfPath) }));
         }
       } else if (job.type === "spreadsheet" && ["csv", "tsv"].includes(job.sourceExtension)) {
         try {
@@ -507,7 +518,29 @@ export const FileConverter: React.FC = () => {
     } catch (err) { console.error("Failed to select files:", err); }
   };
 
-  /* ── Drag & Drop ─────────────────────────────────────────────────────── */
+  /* ── Drag & Drop (Tauri v2 Webview + DOM fallback) ───────────────────── */
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    try {
+      const webview = getCurrentWebview();
+      webview.onDragDropEvent((event) => {
+        if (event.payload.type === "enter" || event.payload.type === "over") {
+          setIsDragging(true);
+        } else if (event.payload.type === "leave") {
+          setIsDragging(false);
+        } else if (event.payload.type === "drop") {
+          setIsDragging(false);
+          if (event.payload.paths?.length) {
+            addFilesFromPaths(event.payload.paths);
+          }
+        }
+      }).then((fn) => { unlisten = fn; }).catch(() => {});
+    } catch {
+      // Non-Tauri browser preview fallback
+    }
+    return () => { unlisten?.(); };
+  }, [addFilesFromPaths]);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault(); setIsDragging(false);
@@ -559,6 +592,7 @@ export const FileConverter: React.FC = () => {
 
   const cancelJob = (jobId: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    cancelledIdsRef.current.add(jobId);
     const child = childProcesses.current.get(jobId);
     if (child) { try { child.kill(); } catch { /* ignore */ } childProcesses.current.delete(jobId); }
     setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: "cancelled", error: "Cancelled by user" } : j));
@@ -575,18 +609,38 @@ export const FileConverter: React.FC = () => {
     } catch { return 0; }
   };
 
-  const buildPythonSpreadsheetScript = (inputPath: string, outputPath: string, sourceExt: string, targetFormat: string, delimiter: string, includeHeaders: boolean): string => {
-    const srcDelim = sourceExt === "tsv" ? "\\t" : delimiter === "\t" ? "\\t" : delimiter;
-    const tgtDelim = targetFormat === "tsv" ? "\\t" : delimiter === "\t" ? "\\t" : delimiter;
+  /** Safe Python spreadsheet script using sys.argv[1]/[2] (zero string interpolation). */
+  const buildPythonSpreadsheetScript = (sourceExt: string, targetFormat: string, delimiter: string, includeHeaders: boolean): string => {
+    const srcDelim = sourceExt === "tsv" ? "\\t" : delimiter === "\t" ? "\\t" : delimiter === '"' ? '\\"' : delimiter;
+    const tgtDelim = targetFormat === "tsv" ? "\\t" : delimiter === "\t" ? "\\t" : delimiter === '"' ? '\\"' : delimiter;
     if (targetFormat === "json") {
-      return [`import csv, json, sys`, `with open("${inputPath}", "r", newline="", encoding="utf-8-sig") as f:`, `    reader = csv.DictReader(f, delimiter="${srcDelim}")`, `    rows = list(reader)`, `with open("${outputPath}", "w", encoding="utf-8") as out:`, `    json.dump(rows, out, indent=2, ensure_ascii=False)`].join("\n");
+      return [
+        "import csv, json, sys",
+        'input_path, output_path = sys.argv[1], sys.argv[2]',
+        `with open(input_path, "r", newline="", encoding="utf-8-sig") as f:`,
+        `    reader = csv.DictReader(f, delimiter="${srcDelim}")`,
+        `    rows = list(reader)`,
+        `with open(output_path, "w", encoding="utf-8") as out:`,
+        `    json.dump(rows, out, indent=2, ensure_ascii=False)`,
+      ].join("\n");
     }
-    return [`import csv, sys`, `with open("${inputPath}", "r", newline="", encoding="utf-8-sig") as f:`, `    reader = csv.reader(f, delimiter="${srcDelim}")`, `    rows = list(reader)`, `${!includeHeaders ? "rows = rows[1:] if len(rows) > 1 else rows" : ""}`, `with open("${outputPath}", "w", newline="", encoding="utf-8") as out:`, `    writer = csv.writer(out, delimiter="${tgtDelim}")`, `    writer.writerows(rows)`].join("\n");
+    return [
+      "import csv, sys",
+      'input_path, output_path = sys.argv[1], sys.argv[2]',
+      `with open(input_path, "r", newline="", encoding="utf-8-sig") as f:`,
+      `    reader = csv.reader(f, delimiter="${srcDelim}")`,
+      `    rows = list(reader)`,
+      `${!includeHeaders ? "rows = rows[1:] if len(rows) > 1 else rows" : ""}`,
+      `with open(output_path, "w", newline="", encoding="utf-8") as out:`,
+      `    writer = csv.writer(out, delimiter="${tgtDelim}")`,
+      `    writer.writerows(rows)`,
+    ].join("\n");
   };
 
-  const runConversion = async (jobId: string) => {
-    const job = jobs.find(j => j.id === jobId);
+  const runConversion = async (jobId: string): Promise<void> => {
+    const job = jobsRef.current.find(j => j.id === jobId);
     if (!job) return;
+    cancelledIdsRef.current.delete(jobId);
 
     let duration = 0;
     if (job.type === "video" || job.type === "audio") duration = await getDuration(job.filePath);
@@ -594,16 +648,25 @@ export const FileConverter: React.FC = () => {
     setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: "converting", progress: 0, error: undefined, duration } : j));
 
     try {
-      const fileDir = job.filePath.substring(0, job.filePath.lastIndexOf(/[/\\]/.exec(job.filePath)?.[0] ?? "/"));
-      const fileNameWithoutExt = job.name.substring(0, job.name.lastIndexOf("."));
-      const targetFormat = job.outputFormat;
       const sep = job.filePath.includes("\\") ? "\\" : "/";
+      const lastSep = job.filePath.lastIndexOf(sep);
+      const fileDir = lastSep >= 0 ? job.filePath.substring(0, lastSep) : ".";
+      const lastDot = job.name.lastIndexOf(".");
+      const fileNameWithoutExt = lastDot > 0 ? job.name.substring(0, lastDot) : job.name;
+      const targetFormat = job.outputFormat;
       const outputDir = destinationPath || fileDir;
-      // Use custom output name if provided, otherwise use default naming
-      const outputFileName = job.customOutputName 
-        ? job.customOutputName 
-        : `${fileNameWithoutExt}_converted`;
-      const outputPath = `${outputDir}${sep}${outputFileName}.${targetFormat}`;
+
+      // Sanitize custom output name to prevent path traversal
+      const sanitizedCustom = job.customOutputName
+        ?.replace(/[/\\]/g, "_")
+        .replace(/\.\./g, "")
+        .trim();
+      let outputFileName = sanitizedCustom || `${fileNameWithoutExt}_converted`;
+      let outputPath = `${outputDir}${sep}${outputFileName}.${targetFormat}`;
+      if (outputPath === job.filePath) {
+        outputFileName = `${outputFileName}_converted`;
+        outputPath = `${outputDir}${sep}${outputFileName}.${targetFormat}`;
+      }
 
       const jobVideoQuality = job.videoQuality ?? defaultVideoQuality;
       const jobVideoResolution = job.videoResolution ?? defaultVideoResolution;
@@ -612,40 +675,70 @@ export const FileConverter: React.FC = () => {
       const jobCsvDelimiter = CSV_DELIMITERS.find(d => d.id === (job.csvDelimiter ?? "comma"))?.value ?? ",";
       const jobIncludeHeaders = job.includeHeaders ?? true;
 
+      // Rust shell-free paths for LibreOffice spreadsheets & PDF documents
+      if (job.type === "spreadsheet" && !CanUsePythonFastPath(job.sourceExtension, targetFormat)) {
+        await invoke("fc_convert_spreadsheet_libreoffice", {
+          inputPath: job.filePath,
+          outputPath,
+          targetFormat,
+        });
+        if (!cancelledIdsRef.current.has(jobId)) {
+          setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: "completed", progress: 100, outputPath } : j));
+        }
+        return;
+      }
+
+      if (job.type === "document" && targetFormat === "pdf") {
+        await invoke("fc_convert_document_to_pdf", {
+          inputPath: job.filePath,
+          outputPath,
+        });
+        if (!cancelledIdsRef.current.has(jobId)) {
+          setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: "completed", progress: 100, outputPath } : j));
+        }
+        return;
+      }
+
       let command: Command<string>;
 
       if (job.type === "spreadsheet") {
-        if (CanUsePythonFastPath(job.sourceExtension, targetFormat)) {
-          command = Command.create("python3", ["-c", buildPythonSpreadsheetScript(job.filePath, outputPath, job.sourceExtension, targetFormat, jobCsvDelimiter, jobIncludeHeaders)]);
-        } else {
-          const tempDir = `/tmp/filepro_convert_${job.id}`;
-          let loFormat = targetFormat;
-          if (targetFormat === "tsv") loFormat = "csv";
-          const script = [`mkdir -p "${tempDir}"`, `SOFFICE=$(command -v soffice 2>/dev/null || echo "/Applications/LibreOffice.app/Contents/MacOS/soffice")`, `if [ ! -x "$SOFFICE" ]; then echo "LibreOffice not found." >&2; exit 127; fi`, `"$SOFFICE" --headless --convert-to ${loFormat} --outdir "${tempDir}" "${job.filePath}"`, `OUTFILE=$(ls "${tempDir}"/*.${loFormat} 2>/dev/null | head -1)`, `if [ -z "$OUTFILE" ]; then echo "No output" >&2; exit 1; fi`, `mv "$OUTFILE" "${outputPath}"`, `rm -rf "${tempDir}"`].join(" && ");
-          command = Command.create("sh", ["-c", script]);
-        }
+        command = Command.create("python3", [
+          "-c",
+          buildPythonSpreadsheetScript(job.sourceExtension, targetFormat, jobCsvDelimiter, jobIncludeHeaders),
+          job.filePath,
+          outputPath,
+        ]);
       } else if (job.type === "document") {
-        if (targetFormat === "pdf") command = Command.create("sh", ["-c", `cupsfilter "${job.filePath}" > "${outputPath}"`]);
-        else command = Command.create("textutil", ["-convert", targetFormat, "-output", outputPath, job.filePath]);
+        command = Command.create("textutil", ["-convert", targetFormat, "-output", outputPath, job.filePath]);
       } else {
         const args = ["-i", job.filePath];
 
         if (job.type === "video") {
-          if (targetFormat === "wmv") args.push("-c:v", "wmv2", "-c:a", "wmav2", "-q:v", String(Math.max(2, Math.round(15 - (jobVideoQuality / 100) * 14))));
-          else if (targetFormat === "mp4") { args.push("-c:v", "libx264", "-crf", String(QualityToCrf(jobVideoQuality)), "-preset", "medium", "-movflags", "+faststart"); args.push("-c:a", "aac", "-b:a", "128k"); }
-          else if (targetFormat !== "gif") args.push("-c:v", "libx264", "-crf", String(QualityToCrf(jobVideoQuality)));
-          if (targetFormat !== "gif") { const res = VIDEO_RESOLUTIONS.find(r => r.id === jobVideoResolution); if (res?.scale) args.push("-vf", `scale=${res.scale}:force_original_aspect_ratio=decrease`); }
+          if (targetFormat === "wmv") {
+            args.push("-c:v", "wmv2", "-c:a", "wmav2", "-q:v", String(Math.max(2, Math.round(15 - (jobVideoQuality / 100) * 14))));
+          } else if (targetFormat === "webm") {
+            args.push("-c:v", "libvpx-vp9", "-crf", String(QualityToCrf(jobVideoQuality)), "-b:v", "0", "-c:a", "libopus", "-b:a", "128k");
+          } else if (targetFormat === "mp4") {
+            args.push("-c:v", "libx264", "-crf", String(QualityToCrf(jobVideoQuality)), "-preset", "medium", "-movflags", "+faststart", "-c:a", "aac", "-b:a", "128k");
+          } else if (targetFormat !== "gif") {
+            args.push("-c:v", "libx264", "-crf", String(QualityToCrf(jobVideoQuality)));
+          }
+          if (targetFormat !== "gif") {
+            const res = VIDEO_RESOLUTIONS.find(r => r.id === jobVideoResolution);
+            if (res?.scale) args.push("-vf", `scale=${res.scale}:force_original_aspect_ratio=decrease`);
+          }
         } else if (job.type === "audio") {
-          const br = AUDIO_BITRATES.find(b => b.id === jobAudioBitrate)?.value || "192k";
-          args.push("-b:a", br);
+          const isLossless = ["wav", "flac", "aiff", "alac"].includes(targetFormat);
+          if (!isLossless) {
+            const br = AUDIO_BITRATES.find(b => b.id === jobAudioBitrate)?.value || "192k";
+            args.push("-b:a", br);
+          }
         } else if (job.type === "image") {
-          /* ── Image filter chain: crop (aspect ratio) → resize (max dim) ── */
           const filters: string[] = [];
           const aspectRatioId = job.imageAspectRatio ?? "original";
           const arObj = IMAGE_ASPECT_RATIOS.find(r => r.id === aspectRatioId);
           if (arObj && arObj.ratio > 0) {
             const ar = arObj.ratio;
-            // Center crop to target aspect ratio using FFmpeg expressions
             filters.push(`crop='min(iw\\,ih*${ar.toFixed(6)})':'min(ih\\,iw/${ar.toFixed(6)})'`);
           }
           const maxDimId = job.imageMaxDim ?? "original";
@@ -655,7 +748,6 @@ export const FileConverter: React.FC = () => {
           }
           if (filters.length > 0) args.push("-vf", filters.join(","));
 
-          /* ── Quality settings per output format ── */
           if (targetFormat === "jpg" || targetFormat === "jpeg") {
             const q = Math.round(31 - (jobImageQuality / 100) * 30);
             args.push("-q:v", String(Math.max(1, q)));
@@ -665,36 +757,72 @@ export const FileConverter: React.FC = () => {
             const crf = Math.round(51 - (jobImageQuality / 100) * 41);
             args.push("-crf", String(crf));
           }
-          // PNG, BMP, TIFF, GIF, ICO are lossless — no quality flag needed
         }
 
         args.push(outputPath, "-y", "-progress", "pipe:1");
         command = Command.create("ffmpeg", args);
       }
 
-      command.on("close", (data: { code: number | null; signal: number | null }) => {
-        childProcesses.current.delete(jobId);
-        if (data.code === 0) setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: "completed", progress: 100, outputPath } : j));
-        else if (data.code === 127) setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: "error", error: "LibreOffice is required. Install from libreoffice.org" } : j));
-        else setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: "error", error: `Conversion failed (Code ${data.code})` } : j));
-      });
+      await new Promise<void>((resolve) => {
+        command.on("close", (data: { code: number | null; signal: number | null }) => {
+          childProcesses.current.delete(jobId);
+          if (cancelledIdsRef.current.has(jobId)) {
+            resolve();
+            return;
+          }
+          if (data.code === 0) {
+            setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: "completed", progress: 100, outputPath } : j));
+          } else {
+            setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: "error", error: `Conversion failed (Code ${data.code})` } : j));
+          }
+          resolve();
+        });
 
-      command.stdout.on("data", (line: string) => {
-        if (duration > 0 && (job.type === "video" || job.type === "audio")) {
-          const m = line.match(/time=(\d{2}):(\d{2}):(\d{2})\.(\d{2})/);
-          if (m) { const s = parseInt(m[1]) * 3600 + parseInt(m[2]) * 60 + parseInt(m[3]); setJobs(prev => prev.map(j => j.id === jobId ? { ...j, progress: Math.min(Math.round((s / duration) * 100), 99) } : j)); }
-        }
-      });
+        command.on("error", (err: string) => {
+          childProcesses.current.delete(jobId);
+          setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: "error", error: err } : j));
+          resolve();
+        });
 
-      const child = await command.spawn();
-      childProcesses.current.set(jobId, child);
+        command.stdout.on("data", (line: string) => {
+          if (duration > 0 && (job.type === "video" || job.type === "audio")) {
+            const m = line.match(/time=(\d{2}):(\d{2}):(\d{2})\.(\d{2})/);
+            if (m) {
+              const s = parseInt(m[1]) * 3600 + parseInt(m[2]) * 60 + parseInt(m[3]);
+              setJobs(prev => prev.map(j => j.id === jobId ? { ...j, progress: Math.min(Math.round((s / duration) * 100), 99) } : j));
+            }
+          }
+        });
+
+        command.spawn()
+          .then((child) => { childProcesses.current.set(jobId, child); })
+          .catch((err) => {
+            childProcesses.current.delete(jobId);
+            setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: "error", error: String(err) } : j));
+            resolve();
+          });
+      });
     } catch (err) {
       childProcesses.current.delete(jobId);
       setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: "error", error: String(err) } : j));
     }
   };
 
-  const convertAll = async () => { setConverting(true); for (const job of jobs.filter(j => j.status === "pending" || j.status === "error")) { if (jobs.find(j => j.id === job.id)?.status === "cancelled") continue; await runConversion(job.id); } setConverting(false); };
+  const convertAll = async () => {
+    setConverting(true);
+    const queue = jobsRef.current.filter(j => j.status === "pending" || j.status === "error").map(j => j.id);
+    const concurrency = 2;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < queue.length) {
+        const jobId = queue[cursor++];
+        if (cancelledIdsRef.current.has(jobId)) continue;
+        await runConversion(jobId);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, () => worker()));
+    setConverting(false);
+  };
   const convertSingle = async (jobId: string) => { setConverting(true); await runConversion(jobId); setConverting(false); };
 
   /* ── Preview helpers ─────────────────────────────────────────────────── */
@@ -862,7 +990,7 @@ export const FileConverter: React.FC = () => {
         <div className="flex flex-1 overflow-hidden">
 
           {/* ── Left: File Queue ──────────────────────────────────────── */}
-          <div className="w-[340px] min-w-[280px] border-r flex flex-col bg-card/30">
+          <div className="w-[280px] lg:w-[330px] shrink-0 border-r flex flex-col bg-card/30">
             {jobs.length > 0 && (
               <div className="px-3 py-2 border-b bg-muted/30 flex items-center justify-between">
                 <span className="text-xs font-medium text-muted-foreground">{jobs.length} file{jobs.length !== 1 ? "s" : ""}{convertingCount > 0 && <span className="text-primary ml-1">({convertingCount} converting)</span>}</span>
@@ -890,7 +1018,19 @@ export const FileConverter: React.FC = () => {
                     const colors = TYPE_COLORS[job.type];
                     const meta = fileMetadata[job.id];
                     return (
-                      <div key={job.id} onClick={() => setSelectedJobId(job.id)} className={cn("group relative flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer transition-all", isSelected ? "bg-accent shadow-sm" : "hover:bg-accent/50")}>
+                      <div
+                        key={job.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setSelectedJobId(job.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedJobId(job.id);
+                          }
+                        }}
+                        className={cn("group relative flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", isSelected ? "bg-accent shadow-sm" : "hover:bg-accent/50")}
+                      >
                         <div className={cn("h-8 w-8 rounded-md flex items-center justify-center shrink-0", colors.badgeBg)}><FileTypeIcon type={job.type} className={cn("h-4 w-4", colors.text)} /></div>
                         <div className="flex-1 min-w-0">
                           <p className="truncate text-sm font-medium leading-tight">{job.name}</p>
@@ -907,11 +1047,11 @@ export const FileConverter: React.FC = () => {
                         </div>
                         <div className="flex items-center gap-0.5 shrink-0">
                           {job.status === "converting" && <span className="text-[10px] font-bold text-primary mr-1">{job.progress}%</span>}
-                          {(job.status === "pending" || job.status === "converting") && (
-                            <Tooltip><TooltipTrigger asChild><button onClick={e => cancelJob(job.id, e)} aria-label="Remove file" className="p-1 rounded opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all"><X className="h-3.5 w-3.5" /></button></TooltipTrigger><TooltipContent side="left">Remove</TooltipContent></Tooltip>
+                          {job.status === "converting" && (
+                            <Tooltip><TooltipTrigger asChild><button type="button" onClick={e => cancelJob(job.id, e)} aria-label={`Cancel ${job.name}`} className="p-1 rounded opacity-70 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-destructive transition-all"><X className="h-3.5 w-3.5" /></button></TooltipTrigger><TooltipContent side="left">Cancel</TooltipContent></Tooltip>
                           )}
-                          {(job.status === "completed" || job.status === "error" || job.status === "cancelled") && (
-                            <Tooltip><TooltipTrigger asChild><button onClick={e => removeJob(job.id, e)} aria-label="Remove file" className="p-1 rounded opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all"><X className="h-3.5 w-3.5" /></button></TooltipTrigger><TooltipContent side="left">Remove</TooltipContent></Tooltip>
+                          {job.status !== "converting" && (
+                            <Tooltip><TooltipTrigger asChild><button type="button" onClick={e => removeJob(job.id, e)} aria-label={`Remove ${job.name}`} className="p-1 rounded opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-destructive transition-all"><X className="h-3.5 w-3.5" /></button></TooltipTrigger><TooltipContent side="left">Remove</TooltipContent></Tooltip>
                           )}
                         </div>
                       </div>
@@ -965,7 +1105,7 @@ export const FileConverter: React.FC = () => {
 
                       {/* Image */}
                       {selectedJob.type === "image" && (
-                        <div className="w-full h-full flex items-center justify-center min-h-[180px] max-h-[360px] bg-[url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAMUlEQVQ4T2NkYGAQYcAP3uCTZhw1gGGYhAGBZIA/nYDCgBDAm9BGDWAAjyQc6GkKDgQA6e0q6JRlyBwAAAAASUVORK5CYII=')] bg-repeat">
+                        <div className="w-full h-full flex items-center justify-center min-h-[180px] max-h-[360px] bg-muted/60">
                           {previewUrl ? <img src={previewUrl} className="max-h-[360px] max-w-full object-contain" alt={selectedJob.name} /> : <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />}
                         </div>
                       )}

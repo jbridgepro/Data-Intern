@@ -4,6 +4,7 @@
  * and raw SQL beautifier. Compact two-column layout with inline block editors.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { format as formatSqlLib } from "sql-formatter";
 import {
   Database,
   AlertCircle,
@@ -557,105 +558,21 @@ const parseNaturalLanguage = (
   return { blocks, issues };
 };
 
-/** Improved SQL beautifier — proper keyword newlines and indentation */
-const beautifySql = (raw: string): string => {
+/** Dialect-aware, tokenizer-based SQL beautifier (comment-safe & string-safe). */
+const beautifySql = (raw: string, dialect: SqlDialect = "postgresql"): string => {
   if (!raw.trim()) return "";
-  const keywords = [
-    "SELECT",
-    "FROM",
-    "WHERE",
-    "AND",
-    "OR",
-    "ORDER BY",
-    "GROUP BY",
-    "HAVING",
-    "LIMIT",
-    "OFFSET",
-    "INSERT INTO",
-    "VALUES",
-    "UPDATE",
-    "SET",
-    "DELETE FROM",
-    "CREATE TABLE",
-    "ALTER TABLE",
-    "DROP TABLE",
-    "INNER JOIN",
-    "LEFT JOIN",
-    "RIGHT JOIN",
-    "FULL JOIN",
-    "CROSS JOIN",
-    "JOIN",
-    "ON",
-    "UNION ALL",
-    "UNION",
-    "EXCEPT",
-    "INTERSECT",
-    "TOP",
-    "DISTINCT",
-    "AS",
-    "IN",
-    "IS",
-    "NOT",
-    "NULL",
-    "BETWEEN",
-    "EXISTS",
-    "CASE",
-    "WHEN",
-    "THEN",
-    "ELSE",
-    "END",
-  ];
-
-  let text = raw.replace(/\s+/g, " ").trim();
-
-  // Uppercase known keywords
-  const upperRegex = new RegExp(
-    `\\b(${keywords.map((k) => k.replace(/\s+/g, "\\s+")).join("|")})\\b`,
-    "gi",
-  );
-  text = text.replace(upperRegex, (m) => m.toUpperCase());
-
-  // Line-break before major clauses
-  const majorClauses = [
-    "SELECT",
-    "FROM",
-    "WHERE",
-    "ORDER BY",
-    "GROUP BY",
-    "HAVING",
-    "LIMIT",
-    "OFFSET",
-    "INSERT INTO",
-    "VALUES",
-    "UPDATE",
-    "SET",
-    "DELETE FROM",
-    "INNER JOIN",
-    "LEFT JOIN",
-    "RIGHT JOIN",
-    "FULL JOIN",
-    "CROSS JOIN",
-    "JOIN",
-    "UNION ALL",
-    "UNION",
-    "EXCEPT",
-    "INTERSECT",
-  ];
-  const clauseRegex = new RegExp(
-    `\\b(${majorClauses.map((c) => c.replace(/\s+/g, "\\s+")).join("|")})\\b`,
-    "g",
-  );
-  text = text.replace(clauseRegex, "\n$1");
-
-  // Indent AND / OR under WHERE
-  text = text.replace(/\n(AND|OR)\b/g, "\n  $1");
-
-  // Clean up leading newline, multiple blanks
-  const lines = text
-    .split("\n")
-    .map((l) => l.trimEnd())
-    .filter((l, i) => (i === 0 ? l.trim() !== "" : true));
-  return lines.join("\n").trim();
+  const langMap: Record<string, "postgresql" | "mysql" | "tsql" | "sqlite" | "sql"> = {
+    postgresql: "postgresql",
+    mysql: "mysql",
+    tsql: "tsql",
+    mssql: "tsql",
+    sqlite: "sqlite",
+  };
+  return formatSqlLib(raw, {
+    language: langMap[dialect] || "sql",
+    keywordCase: "upper",
+    tabWidth: 2,
+  });
 };
 
 /* ------------------------------------------------------------------ */
@@ -896,8 +813,15 @@ export const SqlFormatter: React.FC = () => {
     });
   };
 
-  // Two-way sync: NL -> blocks (debounced)
+  const nlMountedRef = useRef(false);
+  const [selectDraft, setSelectDraft] = useState<string | null>(null);
+
+  // Two-way sync: NL -> blocks (debounced, skips initial mount so Ollama isn't auto-fired on tab open)
   useEffect(() => {
+    if (!nlMountedRef.current) {
+      nlMountedRef.current = true;
+      return;
+    }
     if (!syncEnabled) return;
     if (lastSyncRef.current === "blocks") {
       lastSyncRef.current = null;
@@ -916,6 +840,9 @@ export const SqlFormatter: React.FC = () => {
         lastSyncRef.current = "nl";
       }
     }, 500);
+    return () => {
+      if (nlDebounceRef.current) window.clearTimeout(nlDebounceRef.current);
+    };
   }, [naturalLanguage, syncEnabled, useAiForNl]);
 
   const handleRowDragStart = (list: RowListId, id: string) => {
@@ -945,12 +872,12 @@ export const SqlFormatter: React.FC = () => {
   const handleFormatRawSql = () => {
     if (!rawInput.trim()) return;
     try {
-      setFormattedOutput(beautifySql(rawInput));
+      setFormattedOutput(beautifySql(rawInput, dialect));
       setFormatterError(null);
-      setCopySuccess(true);
-      setTimeout(() => setCopySuccess(false), 2000);
-    } catch {
-      setFormatterError("Failed to format SQL.");
+    } catch (err) {
+      setFormatterError(
+        err instanceof Error ? err.message : "Failed to format SQL.",
+      );
     }
   };
 
@@ -1340,13 +1267,15 @@ export const SqlFormatter: React.FC = () => {
                             }
                           />
                           <Input
-                            value={blocks.select.join(", ")}
-                            onChange={(e) =>
+                            value={selectDraft ?? blocks.select.join(", ")}
+                            onChange={(e) => {
+                              setSelectDraft(e.target.value);
                               updateBlocks((p) => ({
                                 ...p,
                                 select: sanitizeIdentifierList(e.target.value),
-                              }))
-                            }
+                              }));
+                            }}
+                            onBlur={() => setSelectDraft(null)}
                             list="sql-column-options"
                             placeholder="columns, expressions, aggregates..."
                             className="h-8 text-xs"
@@ -1905,11 +1834,7 @@ export const SqlFormatter: React.FC = () => {
                       key={phrase}
                       type="button"
                       className="text-[10px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
-                      onClick={() =>
-                        setNaturalLanguage((prev) =>
-                          prev.trim() ? `${prev}; ${phrase}` : phrase,
-                        )
-                      }
+                      onClick={() => setNaturalLanguage(phrase)}
                     >
                       {phrase}
                     </button>

@@ -28,6 +28,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PresetDialog } from "./PresetDialog";
 import { PresetManager } from "./PresetManager";
+import { invoke } from "@tauri-apps/api/core";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { buildConnectionParams } from "../utils/databaseConnection";
 import {
   getImportTemplates,
   saveImportTemplate,
@@ -155,42 +158,95 @@ export function ImportPanel({
   );
   const isLastStep = stepIndex === steps.length - 1;
 
-  const handleImport = () => {
-    // In production, this would call a backend API to execute the import
-    console.log("Importing...", {
-      connection,
-      selectedDatabase,
-      sourceFile,
-      fileType,
-      delimiter,
-      firstRowHeaders,
-      targetTable,
-      createNewTable,
-    });
+  const [isImporting, setIsImporting] = useState(false);
+  const [importFeedback, setImportFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [detectedHeaders, setDetectedHeaders] = useState<string[]>([]);
 
-    const targetLabel = createNewTable
-      ? targetTable || "New table"
-      : "Existing table";
-    const detailParts = [
-      fileType.toUpperCase(),
-      selectedDatabase || "Database",
-      targetLabel,
-      sourceFile || "No file selected",
-    ];
-    addActivityEntry({
-      id: `import-${Date.now()}-${Math.random().toString(16).slice(2)}`,
-      type: "import",
-      title: `Imported to ${targetLabel}`,
-      detail: detailParts.filter(Boolean).join(" • "),
-      timestamp: new Date().toISOString(),
-      status: "success",
-    });
-    onActivityLogged?.();
+  const handleBrowseSourceFile = async () => {
+    try {
+      const file = await openDialog({
+        multiple: false,
+        filters: [{ name: "Data files", extensions: ["csv", "tsv", "json"] }],
+      });
+      if (file && typeof file === "string") {
+        setSourceFile(file);
+        const preview = await invoke<{
+          headers: string[];
+          estimatedRows: number;
+          fileSizeBytes: number;
+        }>("inspect_import_file", { filePath: file, delimiter });
+        setDetectedHeaders(preview.headers);
+        setImportFeedback({
+          ok: true,
+          message: `Detected ${preview.headers.length} columns and ~${preview.estimatedRows.toLocaleString()} rows.`,
+        });
+      }
+    } catch (err: unknown) {
+      setImportFeedback({
+        ok: false,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  };
+
+  const handleImport = async () => {
+    if (!connection) return;
+    if (!sourceFile.trim()) {
+      setImportFeedback({ ok: false, message: "Select a CSV or JSON file to import." });
+      return;
+    }
+    if (!targetTable.trim()) {
+      setImportFeedback({ ok: false, message: "Enter a target table name." });
+      return;
+    }
+
+    setIsImporting(true);
+    setImportFeedback(null);
+    try {
+      const mapping: Record<string, string> = {};
+      detectedHeaders.forEach((h) => {
+        mapping[h] = h;
+      });
+      const res = await invoke<{ rowsImported: number; durationMs: number }>(
+        "import_sql_data",
+        {
+          params: buildConnectionParams(connection, selectedDatabase || undefined),
+          filePath: sourceFile,
+          targetTable: targetTable.trim(),
+          delimiter,
+          columnMapping: mapping,
+          truncateFirst: false,
+        },
+      );
+      const msg = `Imported ${res.rowsImported.toLocaleString()} rows into ${targetTable} (${res.durationMs}ms)`;
+      setImportFeedback({ ok: true, message: msg });
+      addActivityEntry({
+        type: "import",
+        title: `Imported into ${targetTable}`,
+        detail: `${res.rowsImported.toLocaleString()} rows • ${sourceFile.split(/[/\\]/).pop()}`,
+        status: "success",
+      });
+      onActivityLogged?.();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setImportFeedback({ ok: false, message: msg });
+      addActivityEntry({
+        type: "import",
+        title: `Import failed (${targetTable})`,
+        detail: msg,
+        status: "error",
+      });
+      onActivityLogged?.();
+    } finally {
+      setIsImporting(false);
+    }
   };
 
   const handleValidate = () => {
-    // In production, this would validate the import configuration
-    console.log("Validating import...");
+    handleBrowseSourceFile();
   };
 
   if (!connection) {

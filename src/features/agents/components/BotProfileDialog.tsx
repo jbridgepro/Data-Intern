@@ -7,7 +7,8 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Bot, X } from 'lucide-react';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import { Bot, FolderPlus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -29,6 +30,9 @@ interface BotProfileDialogProps {
     thinkingEffort: ThinkingEffort;
     standingInstructions?: string;
     allowAutomations: boolean;
+    canDelegate: boolean;
+    memoryEnabled: boolean;
+    contextPaths: string[];
     toolGrants: Record<string, ToolGrantDecision>;
   }) => void;
 }
@@ -55,6 +59,9 @@ export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfi
     initialBot?.standingInstructions ?? '',
   );
   const [allowAutomations, setAllowAutomations] = useState(initialBot?.allowAutomations ?? true);
+  const [canDelegate, setCanDelegate] = useState(initialBot?.canDelegate ?? false);
+  const [memoryEnabled, setMemoryEnabled] = useState(initialBot?.memoryEnabled ?? true);
+  const [contextPaths, setContextPaths] = useState<string[]>(initialBot?.contextPaths ?? []);
   const [toolGrants, setToolGrants] = useState<Record<string, ToolGrantDecision>>(
     initialBot?.toolGrants ?? {},
   );
@@ -69,8 +76,26 @@ export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfi
     setThinkingEffort(initialBot?.thinkingEffort ?? 'medium');
     setStandingInstructions(initialBot?.standingInstructions ?? '');
     setAllowAutomations(initialBot?.allowAutomations ?? true);
+    setCanDelegate(initialBot?.canDelegate ?? false);
+    setMemoryEnabled(initialBot?.memoryEnabled ?? true);
+    setContextPaths(initialBot?.contextPaths ?? []);
     setToolGrants(initialBot?.toolGrants ?? {});
   }, [open, initialBot]);
+
+  const addContextFile = async () => {
+    try {
+      const picked = await openDialog({
+        multiple: true,
+        directory: false,
+        title: 'Pin Project Context Files',
+      });
+      if (!picked) return;
+      const next = Array.isArray(picked) ? picked : [picked];
+      setContextPaths((prev) => Array.from(new Set([...prev, ...next])));
+    } catch {
+      // ignore cancelled dialog
+    }
+  };
 
   if (!open) return null;
 
@@ -177,6 +202,58 @@ export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfi
             <Switch checked={allowAutomations} onCheckedChange={setAllowAutomations} />
           </div>
 
+          <div className="flex items-center justify-between rounded-lg border border-border p-3">
+            <div>
+              <div className="text-sm font-medium text-foreground">Multi-Bot Delegation</div>
+              <div className="text-xs text-muted-foreground">
+                Allow this Bot to act as a Manager and delegate subtasks to specialist Bots.
+              </div>
+            </div>
+            <Switch checked={canDelegate} onCheckedChange={setCanDelegate} />
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border border-border p-3">
+            <div>
+              <div className="text-sm font-medium text-foreground">Shared Workspace Memory</div>
+              <div className="text-xs text-muted-foreground">
+                Inherit workspace rules and save learned preferences across sessions.
+              </div>
+            </div>
+            <Switch checked={memoryEnabled} onCheckedChange={setMemoryEnabled} />
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label>Project Context Container</Label>
+              <Button type="button" size="sm" variant="outline" onClick={() => void addContextFile()} className="h-7 gap-1 text-xs">
+                <FolderPlus className="h-3.5 w-3.5" />
+                Pin Files
+              </Button>
+            </div>
+            {contextPaths.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No pinned reference files. Pin READMEs, rules, or schemas to ground this Bot.
+              </p>
+            ) : (
+              <div className="space-y-1 rounded-lg border border-border p-2">
+                {contextPaths.map((p) => (
+                  <div key={p} className="flex items-center justify-between gap-2 text-xs">
+                    <span className="truncate font-mono text-foreground" title={p}>{p}</span>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-6 w-6 shrink-0"
+                      onClick={() => setContextPaths((prev) => prev.filter((x) => x !== p))}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="space-y-2">
             <Label>Tool Approval Policy</Label>
             <div className="space-y-1.5 rounded-lg border border-border p-2.5">
@@ -216,6 +293,9 @@ export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfi
                 thinkingEffort,
                 standingInstructions: standingInstructions.trim() || undefined,
                 allowAutomations,
+                canDelegate,
+                memoryEnabled,
+                contextPaths,
                 toolGrants,
               });
               onClose();

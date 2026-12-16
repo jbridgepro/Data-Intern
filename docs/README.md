@@ -10,6 +10,7 @@
 - [Voice Mode Implementation Summary](architecture/voice-mode-implementation-summary.md)
 - [Voice Service Auto Start](architecture/voice-service-auto-start.md)
 - [Voice Stack Integration](architecture/voice-stack-integration.md)
+- [Workflow Automation Platform Design](architecture/workflow-platform-design.md)
 
 ## Decisions
 - [Agent Integration Improvements](decisions/agent-integration-improvements.md)

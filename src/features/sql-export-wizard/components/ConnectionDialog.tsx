@@ -144,7 +144,7 @@ export function ConnectionDialog({
     }
   };
 
-  const handleSave = () => {
+  const handleSave = (): boolean => {
     const connectionToSave: DatabaseConnection = {
       id: formData.id || `conn-${Date.now()}`,
       name: formData.name || "",
@@ -152,10 +152,17 @@ export function ConnectionDialog({
       server: formData.server || "",
       port: formData.port,
       instance: formData.instance,
-      authentication: formData.authentication || "windows",
+      authentication: formData.authentication || "sql-server",
       username: formData.username,
       password: formData.password,
-      defaultDatabase: formData.defaultDatabase || "master",
+      defaultDatabase:
+        formData.serverType === "sqlite"
+          ? formData.database || formData.server
+          : formData.defaultDatabase || "",
+      database:
+        formData.serverType === "sqlite"
+          ? formData.database || formData.server
+          : formData.database || formData.defaultDatabase || "",
       connectionTimeout: formData.connectionTimeout,
       commandTimeout: formData.commandTimeout,
       encrypt: formData.encrypt,
@@ -165,12 +172,13 @@ export function ConnectionDialog({
 
     const validation = validateConnection(connectionToSave);
     if (!validation.valid) {
-      setErrors({ name: validation.error || "Validation failed" });
-      return;
+      setErrors({ name: validation.errors.join(" · ") || "Validation failed" });
+      return false;
     }
 
     saveConnection(connectionToSave);
     onSave(connectionToSave);
+    return true;
   };
 
   const connectionString = buildConnectionString(
@@ -178,15 +186,34 @@ export function ConnectionDialog({
   );
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-lg shadow-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
+    <div
+      className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sql-conn-dialog-title"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-card text-card-foreground border border-border rounded-xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-slate-200 dark:border-slate-800">
-          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <Database className="h-5 w-5" />
-            SQL SERVER CONNECTION
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border">
+          <h2
+            id="sql-conn-dialog-title"
+            className="text-lg font-semibold text-foreground flex items-center gap-2"
+          >
+            <Database className="h-5 w-5 text-primary" />
+            Database Connection
           </h2>
-          <Button variant="ghost" size="sm" onClick={onClose}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={onClose}
+            aria-label="Close connection dialog"
+          >
             <X className="h-4 w-4" />
           </Button>
         </div>

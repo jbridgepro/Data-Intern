@@ -52,6 +52,7 @@ class AiConnectionService {
     } else {
       localStorage.removeItem(ACTIVE_CONNECTION_KEY);
     }
+    this.notify();
   }
 
   getThinkingEffort(): ThinkingEffort {
@@ -62,6 +63,13 @@ class AiConnectionService {
 
   setThinkingEffort(effort: ThinkingEffort) {
     localStorage.setItem(THINKING_EFFORT_KEY, effort);
+    this.notify();
+  }
+
+  getActiveConnection(): AiConnectionSummary | null {
+    const id = this.getActiveConnectionId();
+    if (!id) return this.connections[0] ?? null;
+    return this.connections.find((c) => c.id === id) ?? this.connections[0] ?? null;
   }
 
   async initialize(legacySettings?: {

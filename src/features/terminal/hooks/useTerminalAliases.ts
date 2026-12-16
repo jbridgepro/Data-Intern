@@ -1,60 +1,49 @@
 // File path: ./src/features/terminal/hooks/useTerminalAliases.ts
-// Front-end: Terminal alias management hook
+// Front-end: Terminal alias management hook with safe lazy initialization
 
 import { useState, useEffect, useCallback } from "react";
 import { loadAliases, saveAliases, TerminalAliases } from "../utils/terminalStorage";
 
 export const useTerminalAliases = () => {
-  const [aliases, setAliases] = useState<TerminalAliases>({});
+  // Lazy initializer prevents overwriting stored aliases with {} on mount
+  const [aliases, setAliases] = useState<TerminalAliases>(() => loadAliases());
 
-  // Load aliases on mount
-  useEffect(() => {
-    const loaded = loadAliases();
-    setAliases(loaded);
-  }, []);
-
-  // Save aliases whenever they change
   useEffect(() => {
     saveAliases(aliases);
   }, [aliases]);
 
-  // Add or update an alias
   const setAlias = useCallback((name: string, command: string) => {
-    setAliases(prev => ({
+    setAliases((prev) => ({
       ...prev,
       [name]: command,
     }));
   }, []);
 
-  // Remove an alias
   const removeAlias = useCallback((name: string) => {
-    setAliases(prev => {
-      const newAliases = { ...prev };
-      delete newAliases[name];
-      return newAliases;
+    setAliases((prev) => {
+      const next = { ...prev };
+      delete next[name];
+      return next;
     });
   }, []);
 
-  // Expand aliases in a command
-  const expandAliases = useCallback((command: string): string => {
-    const parts = command.trim().split(/\s+/);
-    const firstPart = parts[0];
-    
-    if (aliases[firstPart]) {
-      const aliasCommand = aliases[firstPart];
-      const remainingArgs = parts.slice(1).join(" ");
-      return remainingArgs 
-        ? `${aliasCommand} ${remainingArgs}`
-        : aliasCommand;
-    }
-    
-    return command;
-  }, [aliases]);
+  const expandAliases = useCallback(
+    (command: string): string => {
+      const parts = command.trim().split(/\s+/);
+      const firstPart = parts[0];
 
-  // Get all aliases
-  const getAllAliases = useCallback(() => {
-    return aliases;
-  }, [aliases]);
+      if (aliases[firstPart]) {
+        const aliasCommand = aliases[firstPart];
+        const remainingArgs = parts.slice(1).join(" ");
+        return remainingArgs ? `${aliasCommand} ${remainingArgs}` : aliasCommand;
+      }
+
+      return command;
+    },
+    [aliases],
+  );
+
+  const getAllAliases = useCallback(() => aliases, [aliases]);
 
   return {
     aliases,

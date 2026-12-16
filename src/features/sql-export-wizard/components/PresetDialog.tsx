@@ -1,12 +1,13 @@
 /**
  * File path: src/features/sql-export-wizard/components/PresetDialog.tsx
  *
- * Frontend component for saving and managing export/import presets
- * Dialog for creating, editing, and deleting presets
+ * Accessible dialog for saving/editing/deleting export & import presets.
+ * Fixes silent save failure by seeding a valid typed configuration marker
+ * and eliminates blocking window.alert / window.confirm calls.
  */
 
 import { useState, useEffect } from "react";
-import { X, Save, Trash2, Star, StarOff } from "lucide-react";
+import { X, Save, Trash2, AlertCircle } from "lucide-react";
 import { ExportTemplate, ImportTemplate } from "../types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,8 @@ export function PresetDialog({
 }: PresetDialogProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     if (preset) {
@@ -38,13 +41,28 @@ export function PresetDialog({
       setName("");
       setDescription("");
     }
+    setError(null);
+    setConfirmDelete(false);
   }, [preset]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const handleSave = () => {
     if (!name.trim()) {
-      alert("Please enter a preset name");
+      setError("Please enter a preset name.");
       return;
     }
+
+    // Seed type-guard fields so ExportPanel ('format' in configuration) and
+    // ImportPanel ('columnMapping' in configuration) accept new presets cleanly.
+    const defaultConfiguration =
+      type === "export" ? { format: "csv" } : { columnMapping: [] };
 
     const presetToSave = preset
       ? {
@@ -59,96 +77,127 @@ export function PresetDialog({
           description: description.trim() || undefined,
           createdAt: new Date(),
           lastUsed: new Date(),
-          // Configuration will be set by parent component
-          configuration: {} as any,
+          configuration: defaultConfiguration as unknown,
         };
 
     onSave(presetToSave as ExportTemplate | ImportTemplate);
     onClose();
   };
 
-  const handleDelete = () => {
-    if (
-      preset &&
-      onDelete &&
-      confirm(`Are you sure you want to delete "${preset.name}"?`)
-    ) {
-      onDelete(preset.id);
-      onClose();
-    }
-  };
-
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-lg shadow-xl max-w-md w-full">
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-slate-200 dark:border-slate-800">
-          <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <Save className="h-5 w-5" />
-            {preset ? "Edit" : "Save"} {type === "export" ? "Export" : "Import"}{" "}
-            Preset
+    <div
+      className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="preset-dialog-title"
+        onClick={(e) => e.stopPropagation()}
+        className="bg-card text-card-foreground border border-border rounded-xl shadow-2xl max-w-md w-full"
+      >
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+          <h2
+            id="preset-dialog-title"
+            className="text-base font-semibold flex items-center gap-2"
+          >
+            <Save className="h-4 w-4 text-primary" />
+            {preset ? "Edit" : "Save"} {type === "export" ? "Export" : "Import"} Preset
           </h2>
-          <Button variant="ghost" size="sm" onClick={onClose}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={onClose}
+            aria-label="Close preset dialog"
+          >
             <X className="h-4 w-4" />
           </Button>
         </div>
 
-        <div className="p-6 space-y-4">
-          {/* Preset Name */}
-          <div>
+        <div className="p-5 space-y-4">
+          {error && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-lg bg-destructive/10 border border-destructive/30 px-3 py-2 text-xs text-destructive"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
             <Label htmlFor="preset-name">Preset Name *</Label>
             <Input
               id="preset-name"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (error) setError(null);
+              }}
               placeholder={`My ${type === "export" ? "Export" : "Import"} Preset`}
-              className="mt-1"
               autoFocus
             />
           </div>
 
-          {/* Description */}
-          <div>
+          <div className="space-y-1.5">
             <Label htmlFor="preset-description">Description (Optional)</Label>
             <textarea
               id="preset-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Add a description for this preset..."
-              className="w-full mt-1 p-2 border rounded-md text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 resize-none min-h-[80px]"
+              className="w-full p-2.5 border border-input rounded-md text-sm bg-background text-foreground resize-none min-h-[80px] focus:outline-none focus:ring-2 focus:ring-ring"
             />
-          </div>
-
-          {/* Info */}
-          <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
-            <p className="text-xs text-blue-700 dark:text-blue-300">
-              This preset will save your current{" "}
-              {type === "export" ? "export" : "import"} configuration including
-              format settings, column selections, and destination options.
-            </p>
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between p-6 border-t border-slate-200 dark:border-slate-800">
+        <div className="flex items-center justify-between px-5 py-4 border-t border-border">
           <div>
             {preset && onDelete && (
-              <Button
-                variant="outline"
-                onClick={handleDelete}
-                className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete
-              </Button>
+              confirmDelete ? (
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => {
+                      onDelete(preset.id);
+                      onClose();
+                    }}
+                  >
+                    Confirm Delete
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setConfirmDelete(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setConfirmDelete(true)}
+                  className="text-destructive hover:text-destructive"
+                >
+                  <Trash2 className="h-3.5 w-3.5 mr-1.5" />
+                  Delete
+                </Button>
+              )
             )}
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" size="sm" onClick={onClose}>
               Cancel
             </Button>
-            <Button onClick={handleSave}>
-              <Save className="h-4 w-4 mr-2" />
+            <Button type="button" size="sm" onClick={handleSave}>
+              <Save className="h-3.5 w-3.5 mr-1.5" />
               Save Preset
             </Button>
           </div>

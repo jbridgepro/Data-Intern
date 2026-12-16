@@ -319,6 +319,9 @@ export function useSettingsState(themeMode: "light" | "dark") {
         setAiSettings((prev: Record<string, any>) => {
             const updated = { ...prev, ...updates };
             localStorage.setItem("ai-assistant-settings", JSON.stringify(updated));
+            window.dispatchEvent(
+                new CustomEvent("filepro:ai-settings-changed", { detail: updated }),
+            );
             return updated;
         });
         setHasChanges(true);

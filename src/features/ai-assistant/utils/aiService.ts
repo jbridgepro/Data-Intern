@@ -43,6 +43,8 @@ import {
 } from './openRouterService';
 import { DEFAULT_OPENROUTER_SETTINGS } from '../types';
 import { aiConnectionService } from '../../ai-connections/aiConnectionService';
+import type { ProxyMessage } from '../../ai-connections/types';
+import { botMemoryStore } from '../../agents/services/botMemoryStore';
 
 let anthropicClient: Anthropic | null = null;
 
@@ -322,7 +324,24 @@ export async function processCommandWithAI(
     onReasoningSteps?: (steps: ReasoningStep[]) => void;
   }
 ): Promise<{ content: string; operation?: FileOperation; metadata?: any }> {
-  // Route to appropriate provider
+  // Prefer active BYOAI / Subscription connection from the Rust vault when configured
+  const activeVaultConn = aiConnectionService.getActiveConnection();
+  if (activeVaultConn) {
+    return processCommandWithVaultConnection(
+      activeVaultConn.id,
+      activeVaultConn.name,
+      activeVaultConn.defaultModel,
+      command,
+      currentDirectory,
+      directoryAnalysis,
+      settings,
+      abortSignal,
+      conversationHistory,
+      progressCallbacks,
+    );
+  }
+
+  // Route to appropriate legacy provider
   if (settings.provider === 'ollama') {
     return processCommandWithOllamaProvider(
       command,
@@ -358,6 +377,135 @@ export async function processCommandWithAI(
       progressCallbacks
     );
   }
+}
+
+/**
+ * Processes a user command through any connected BYOAI / Subscription provider in the Rust vault
+ * (ChatGPT Plan, Claude Plan, Gemini, xAI, Cloudflare, OpenRouter, Ollama, or custom OpenAI-compatible).
+ */
+async function processCommandWithVaultConnection(
+  connectionId: string,
+  connectionName: string,
+  defaultModel: string,
+  command: string,
+  currentDirectory: string,
+  directoryAnalysis: DirectoryAnalysis | null,
+  settings: AISettings,
+  abortSignal?: AbortSignal,
+  conversationHistory?: Array<{ role: 'user' | 'assistant'; content: string }>,
+  progressCallbacks?: {
+    onToolExecutions?: (tools: ToolExecutionInfo[]) => void;
+    onReasoningSteps?: (steps: ReasoningStep[]) => void;
+  },
+): Promise<{ content: string; operation?: FileOperation; metadata?: any }> {
+  const toolExecutions: ToolExecutionInfo[] = [];
+  const reasoningSteps: ReasoningStep[] = [];
+  const allTools = await getAllTools(settings);
+  const proxyTools = allTools.map((t) => ({
+    name: t.name,
+    description: t.description,
+    inputSchema: t.input_schema,
+  }));
+
+  const memoryBlock = botMemoryStore.buildMemoryPromptBlock('workspace');
+  const baseSystem =
+    settings.systemPrompt ||
+    generateSystemPrompt(allTools, {
+      clawdbotEnabled: settings.clawdbotEnabled,
+      aiName: settings.aiName,
+      userName: settings.userName,
+    });
+  const dirLine = currentDirectory ? `Current working directory: ${currentDirectory}` : '';
+  const dirSummary = directoryAnalysis
+    ? `Directory Analysis Summary: ${directoryAnalysis.totalFiles} files (${formatBytes(directoryAnalysis.totalSize)}).`
+    : '';
+  const systemPrompt = [baseSystem, dirLine, memoryBlock, dirSummary].filter(Boolean).join('\n\n');
+
+  const messages: ProxyMessage[] = [
+    ...(conversationHistory ?? []).slice(-12).map((m) => ({
+      role: m.role as 'user' | 'assistant',
+      content: m.content,
+    })),
+    { role: 'user', content: command },
+  ];
+
+  const maxTurns = 6;
+  for (let turn = 0; turn < maxTurns; turn++) {
+    if (abortSignal?.aborted) {
+      return { content: 'Request cancelled.' };
+    }
+
+    const resp = await aiConnectionService.complete({
+      connectionId,
+      model: defaultModel || undefined,
+      thinkingEffort: aiConnectionService.getThinkingEffort(),
+      systemPrompt,
+      messages,
+      tools: proxyTools,
+      temperature: getTemperature(settings.creativityLevel || 'balanced'),
+      maxTokens: settings.maxTokens || 4096,
+    });
+
+    if (resp.thinking) {
+      reasoningSteps.push({
+        id: `think-${turn}`,
+        step: turn + 1,
+        content: resp.thinking,
+        type: 'analysis',
+        timestamp: Date.now(),
+      });
+      progressCallbacks?.onReasoningSteps?.([...reasoningSteps]);
+    }
+
+    if (!resp.toolCalls || resp.toolCalls.length === 0) {
+      return {
+        content: resp.content || 'Done.',
+        metadata: {
+          connectionName,
+          model: resp.model,
+          usage: resp.usage,
+          toolExecutions,
+        },
+      };
+    }
+
+    messages.push({
+      role: 'assistant',
+      content: resp.content || '',
+      toolCalls: resp.toolCalls,
+    });
+
+    for (const tc of resp.toolCalls) {
+      const execInfo: ToolExecutionInfo = {
+        tool: tc.name,
+        description: `Running ${tc.name}`,
+        params: tc.input,
+        status: 'running',
+      };
+      toolExecutions.push(execInfo);
+      progressCallbacks?.onToolExecutions?.([...toolExecutions]);
+
+      const result = await executeTool(tc.name, tc.input, {
+        currentDirectory,
+        settings,
+      });
+
+      execInfo.status = result.success ? 'success' : 'error';
+      execInfo.result = result.success ? result.data : { error: result.error };
+      progressCallbacks?.onToolExecutions?.([...toolExecutions]);
+
+      messages.push({
+        role: 'tool',
+        toolCallId: tc.id,
+        content: JSON.stringify(result),
+      });
+    }
+  }
+
+  return {
+    content: 'Completed tool steps. Let me know if you would like me to continue.',
+    metadata: { connectionName, toolExecutions },
+  };
 }
 
 /**

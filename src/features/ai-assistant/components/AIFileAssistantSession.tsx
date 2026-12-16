@@ -66,7 +66,11 @@ import type {
   ImplementationPlan,
 } from "../voice/types";
 import { VoiceModeOverlay } from "./VoiceModeOverlay";
+import { ApprovalCard } from "./ApprovalCard";
 import { useChatContext } from "../../chat/contexts/ChatContext";
+import { aiConnectionService } from "../../ai-connections/aiConnectionService";
+import type { AiConnectionSummary } from "../../ai-connections/types";
+import { Badge } from "@/components/ui/badge";
 
 interface AIFileAssistantSessionProps {
   sessionId: string;
@@ -130,6 +134,8 @@ export const AIFileAssistantSession = ({
     activeAgentId,
     addMessage: contextAddMessage,
     deleteMessage,
+    pendingApproval,
+    resolveApproval,
   } = useChatContext();
 
   // Other state needed for UI - MOVED UP
@@ -260,24 +266,51 @@ export const AIFileAssistantSession = ({
   const { settings, updateSettings, executeOperation } =
     useAIFileAssistant(currentDirectory);
 
+  // Live BYOAI Vault connections synced with Settings → Your AI
+  const [vaultConnections, setVaultConnections] = useState<AiConnectionSummary[]>(() =>
+    aiConnectionService.getCachedConnections(),
+  );
+  const [activeVaultId, setActiveVaultId] = useState<string | null>(() =>
+    aiConnectionService.getActiveConnectionId(),
+  );
+
+  useEffect(() => {
+    void aiConnectionService.initialize(settings);
+    return aiConnectionService.subscribe((list) => {
+      setVaultConnections(list);
+      setActiveVaultId(aiConnectionService.getActiveConnectionId());
+    });
+  }, []);
+
+  const activeVaultConn =
+    vaultConnections.find((c) => c.id === activeVaultId) ?? vaultConnections[0] ?? null;
+
   // Setup wizard state - check if user needs to configure an AI provider
   const [showSetupWizard, setShowSetupWizard] = useState(() => {
+    if (aiConnectionService.getCachedConnections().length > 0) return false;
     return shouldShowSetupWizard(settings);
   });
   const [providerConfigStatus, setProviderConfigStatus] = useState(() =>
     checkProviderConfiguration(settings),
   );
 
-  // Re-check provider configuration when settings change
+  // Re-check provider configuration when settings or BYOAI vault connections change
   useEffect(() => {
-    const status = checkProviderConfiguration(settings);
+    const status = activeVaultConn
+      ? {
+          isConfigured: true,
+          isConnected: activeVaultConn.status === "ready",
+          message: `Connected to ${activeVaultConn.name} (${activeVaultConn.defaultModel})`,
+          details: [],
+        }
+      : checkProviderConfiguration(settings);
     setProviderConfigStatus(status);
 
     // If provider becomes configured, hide the wizard
     if (status.isConfigured && showSetupWizard) {
       setShowSetupWizard(false);
     }
-  }, [settings, showSetupWizard]);
+  }, [settings, activeVaultConn, showSetupWizard]);
 
   // Handle setup wizard completion
   const handleSetupComplete = useCallback(() => {
@@ -1637,6 +1670,78 @@ export const AIFileAssistantSession = ({
                   </div>
                 )}
 
+                {/* Live BYOAI & Settings Connection Strip */}
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card/80 px-3.5 py-2 text-xs text-card-foreground">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <span
+                      className={cn(
+                        "h-2 w-2 rounded-full shrink-0",
+                        providerConfigStatus.isConfigured ? "bg-emerald-500" : "bg-amber-500",
+                      )}
+                    />
+                    <span className="font-medium text-foreground truncate">
+                      {activeVaultConn
+                        ? activeVaultConn.name
+                        : providerConfigStatus.isConfigured
+                          ? `${settings.provider} (Settings)`
+                          : "AI Not Connected"}
+                    </span>
+                    <Badge variant="secondary" className="text-[10px]">
+                      {activeVaultConn?.defaultModel ||
+                        (settings.provider === "ollama" ? settings.ollamaModel : settings.model) ||
+                        "Select model"}
+                    </Badge>
+                    {vaultConnections.length > 1 && (
+                      <select
+                        aria-label="Switch active BYOAI connection"
+                        value={activeVaultConn?.id ?? ""}
+                        onChange={(e) => {
+                          const id = e.target.value || null;
+                          aiConnectionService.setActiveConnectionId(id);
+                          setActiveVaultId(id);
+                        }}
+                        className="h-6 rounded border border-input bg-background px-1.5 text-[11px] text-foreground"
+                      >
+                        {vaultConnections.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 px-2 text-[11px]"
+                      onClick={() =>
+                        window.dispatchEvent(
+                          new CustomEvent("filepro:navigate", {
+                            detail: { tab: "bot-command-center" },
+                          }),
+                        )
+                      }
+                    >
+                      Command Center
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-6 px-2 text-[11px]"
+                      onClick={() =>
+                        window.dispatchEvent(
+                          new CustomEvent("filepro:navigate", {
+                            detail: { tab: "settings", section: "ai-assistant" },
+                          }),
+                        )
+                      }
+                    >
+                      {providerConfigStatus.isConfigured ? "AI Settings" : "Connect AI"}
+                    </Button>
+                  </div>
+                </div>
+
                 {/* Provider Configuration Warning Banner - Show when provider needs attention */}
                 {!showSetupWizard &&
                   !providerConfigStatus.isConfigured &&
@@ -1661,10 +1766,16 @@ export const AIFileAssistantSession = ({
                               size="sm"
                               variant="default"
                               className="bg-amber-600 hover:bg-amber-700 text-white"
-                              onClick={() => setShowSetupWizard(true)}
+                              onClick={() =>
+                                window.dispatchEvent(
+                                  new CustomEvent("filepro:navigate", {
+                                    detail: { tab: "settings", section: "ai-assistant" },
+                                  }),
+                                )
+                              }
                             >
                               <Sparkles className="h-4 w-4 mr-1.5" />
-                              Set Up AI Provider
+                              Connect BYOAI / Plan
                             </Button>
                             <Button
                               size="sm"
@@ -1915,6 +2026,16 @@ export const AIFileAssistantSession = ({
                     }}
                   />
                 ))}
+                {/* Live Bot Tool Approval Gate */}
+                {pendingApproval && (
+                  <div className="mt-3">
+                    <ApprovalCard
+                      request={pendingApproval}
+                      onDecide={resolveApproval}
+                    />
+                  </div>
+                )}
+
                 {/* Stage 1: Task Understanding */}
                 {taskUnderstanding && !isProcessing && !executionResults && (
                   <div className="mt-3">

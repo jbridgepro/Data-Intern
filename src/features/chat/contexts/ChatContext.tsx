@@ -3,6 +3,10 @@ import { useAgentSelection } from '../../agents/contexts/AgentSelectionContext';
 import { ChatMessageType, FileOperation, AISettings } from '../../ai-assistant/types';
 import { useAIFileAssistant } from '../../ai-assistant/hooks/useAIFileAssistant';
 import { homeDir } from '@tauri-apps/api/path';
+import { agentService } from '../../agents/services/agentService';
+import { aiConnectionService } from '../../ai-connections/aiConnectionService';
+import type { BotApprovalRequest } from '../../agents/types';
+import type { ApprovalDecision } from '../../agents/utils/botRunner';
 
 // Define the shape of a single chat session
 export interface ChatSession {
@@ -37,12 +41,27 @@ interface ChatContextType {
   // Settings
   settings: AISettings;
   updateSettings: (updates: Partial<AISettings>) => void;
+
+  // Live Bot Tool Approval Gate (OpenBot / Claude Duet pattern)
+  pendingApproval: BotApprovalRequest | null;
+  resolveApproval: (decision: ApprovalDecision) => void;
 }
 
 const ChatContext = createContext<ChatContextType | undefined>(undefined);
 
 export const ChatProvider = ({ children }: { children: ReactNode }) => {
   const { selectedAgentId } = useAgentSelection();
+  const [pendingApprovalState, setPendingApprovalState] = useState<{
+    request: BotApprovalRequest;
+    resolve: (decision: ApprovalDecision) => void;
+  } | null>(null);
+
+  const resolveApproval = useCallback((decision: ApprovalDecision) => {
+    setPendingApprovalState((prev) => {
+      if (prev) prev.resolve(decision);
+      return null;
+    });
+  }, []);
   
   // Main state store for all sessions
   const [sessions, setSessions] = useState<Record<string, ChatSession>>(() => {
@@ -291,6 +310,41 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
     }));
 
     try {
+      // If a vault BYOAI connection is active and the selected agent exists as a Bot,
+      // run through the upgraded multi-Bot `botRunner` (memory, context, delegation, artifacts, approvals).
+      const activeBot = agentService.getAgent(agentId);
+      const vaultConnId = activeBot?.aiConnectionId || aiConnectionService.getActiveConnectionId();
+      if (activeBot && vaultConnId && (activeBot.isCustom || activeBot.canDelegate)) {
+        const botResult = await agentService.runBotPrompt(
+          activeBot.id,
+          trimmedContent,
+          sessions[agentId]?.currentDirectory || '',
+          (request) =>
+            new Promise<ApprovalDecision>((resolve) => {
+              setPendingApprovalState({ request, resolve });
+            }),
+        );
+        const suffixParts: string[] = [];
+        if (botResult.delegatedBots.length > 0) {
+          suffixParts.push(`Delegated to: ${botResult.delegatedBots.join(', ')}`);
+        }
+        if (botResult.artifactIds.length > 0) {
+          suffixParts.push(`Published ${botResult.artifactIds.length} artifact(s) in Bot Command Center`);
+        }
+        const finalText =
+          suffixParts.length > 0
+            ? `${botResult.reply}\n\n_${suffixParts.join(' · ')}_`
+            : botResult.reply;
+
+        addMessage(agentId, {
+          id: (Date.now() + 1).toString(),
+          role: 'assistant',
+          content: finalText,
+          timestamp: new Date(),
+        });
+        return;
+      }
+
       // 2. Process with AI
       // Note: In a real app, we might need AbortController here too
       // We are essentially duplicating the logic from AIFileAssistantSession here
@@ -377,7 +431,9 @@ export const ChatProvider = ({ children }: { children: ReactNode }) => {
     deleteMessage,
     getSession: (id: string) => sessions[id],
     settings,
-    updateSettings
+    updateSettings,
+    pendingApproval: pendingApprovalState?.request ?? null,
+    resolveApproval,
   };
 
   return (

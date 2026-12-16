@@ -9,6 +9,7 @@ import { useState, useEffect } from "react";
 import { Database, TestTube, Plus, CheckCircle2, XCircle } from "lucide-react";
 import { DatabaseConnection } from "../types";
 import { testConnection } from "../utils/databaseConnection";
+import { fetchDatabaseList } from "../utils/sqlAiService";
 import { getConnections } from "../utils/storage";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,10 +44,43 @@ export function ConnectionManager({
     message: string;
   } | null>(null);
   const [selectedDatabase, setSelectedDatabase] = useState<string>("");
+  const [availableDatabases, setAvailableDatabases] = useState<string[]>([]);
 
   useEffect(() => {
     loadConnections();
   }, []);
+
+  useEffect(() => {
+    if (!activeConnection) {
+      setAvailableDatabases([]);
+      return;
+    }
+    let cancelled = false;
+    fetchDatabaseList(activeConnection)
+      .then((dbs) => {
+        if (!cancelled) {
+          setAvailableDatabases(dbs);
+          if (dbs.length > 0 && !selectedDatabase) {
+            const preferred =
+              activeConnection.database ||
+              activeConnection.defaultDatabase ||
+              dbs[0];
+            setSelectedDatabase(preferred);
+            onDatabaseChange?.(preferred);
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          const fallback =
+            activeConnection.database || activeConnection.defaultDatabase || "";
+          setAvailableDatabases(fallback ? [fallback] : []);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeConnection]);
 
   const loadConnections = () => {
     const savedConnections = getConnections();
@@ -85,8 +119,14 @@ export function ConnectionManager({
     }
   };
 
-  const handleConnectionSaved = () => {
+  const handleConnectionSaved = (saved?: DatabaseConnection) => {
     loadConnections();
+    if (saved) {
+      onConnectionChange(saved);
+      const db = saved.database || saved.defaultDatabase || "";
+      setSelectedDatabase(db);
+      onDatabaseChange?.(db);
+    }
     setShowConnectionDialog(false);
   };
 
@@ -225,10 +265,17 @@ export function ConnectionManager({
                 <SelectValue placeholder="Select Database" />
               </SelectTrigger>
               <SelectContent>
-                {/* In a real implementation, this would fetch databases from the server */}
-                <SelectItem value="master">master</SelectItem>
-                <SelectItem value="Production">Production</SelectItem>
-                <SelectItem value="Analytics">Analytics</SelectItem>
+                {availableDatabases.length > 0 ? (
+                  availableDatabases.map((db) => (
+                    <SelectItem key={db} value={db}>
+                      {db}
+                    </SelectItem>
+                  ))
+                ) : (
+                  <SelectItem value={selectedDatabase || "default"}>
+                    {selectedDatabase || "No databases discovered"}
+                  </SelectItem>
+                )}
               </SelectContent>
             </Select>
           </div>

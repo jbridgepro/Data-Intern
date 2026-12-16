@@ -291,6 +291,9 @@ class AgentScheduler {
         if (!agentService.getAgent(id)) delete this.records[id];
       }
       this.save();
+
+      // Also tick persistent multi-step Missions (ChatGPT Dots pattern)
+      void import('./missionStore').then(({ missionStore }) => missionStore.runDueMissions());
     } finally {
       this.ticking = false;
     }

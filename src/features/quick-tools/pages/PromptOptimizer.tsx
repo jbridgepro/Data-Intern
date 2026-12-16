@@ -136,7 +136,14 @@ const BEST_PRACTICES = [
 /* ------------------------------------------------------------------ */
 
 export const PromptOptimizer: React.FC = () => {
-  const { settings, updateSettings } = useChatContext();
+  const { settings: globalSettings } = useChatContext();
+  const [localSettings, setLocalSettings] = useState<AISettings>(() => ({
+    ...globalSettings,
+  }));
+  const settings = localSettings;
+  const updateSettings = useCallback((patch: Partial<AISettings>) => {
+    setLocalSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
   const [input, setInput] = useState("");
   const [output, setOutput] = useState("");
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
@@ -243,8 +250,13 @@ export const PromptOptimizer: React.FC = () => {
     setIsImproving(true);
     setErrorMessage(null);
     try {
-      const improved = await improvePromptWithAI(input, settings);
-      setSelectedTemplate(null);
+      const tpl = selectedTemplate
+        ? PROMPT_TEMPLATES.find((t) => t.id === selectedTemplate)
+        : null;
+      const promptWithStyle = tpl
+        ? `${tpl.prefix}${input}${tpl.suffix}`.trim()
+        : input;
+      const improved = await improvePromptWithAI(promptWithStyle, settings);
       setOutput(improved);
     } catch (err) {
       const message =
@@ -253,12 +265,16 @@ export const PromptOptimizer: React.FC = () => {
     } finally {
       setIsImproving(false);
     }
-  }, [input, settings]);
+  }, [input, settings, selectedTemplate]);
 
-  const copyOutput = () => {
-    navigator.clipboard.writeText(output || input);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copyOutput = async () => {
+    try {
+      await navigator.clipboard.writeText(output || input);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setErrorMessage("Failed to copy to clipboard.");
+    }
   };
 
   /** Move optimized prompt back to input for further iteration. */
@@ -516,10 +532,10 @@ export const PromptOptimizer: React.FC = () => {
               onClick={() => applyTemplate(template.id)}
               disabled={!input.trim()}
               className={cn(
-                "rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide transition-colors",
+                "rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors border",
                 selectedTemplate === template.id
-                  ? "bg-purple-100 text-purple-700 border border-purple-200 dark:bg-purple-900/40 dark:text-purple-300 dark:border-purple-800/60"
-                  : "text-slate-400 dark:text-slate-500 bg-slate-100/50 dark:bg-slate-800/30 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 hover:text-slate-600 dark:hover:text-slate-300",
+                  ? "bg-primary/15 text-primary border-primary/40"
+                  : "text-muted-foreground bg-muted/60 border-transparent hover:border-border hover:text-foreground",
                 !input.trim() && "opacity-40 cursor-not-allowed",
               )}
             >
@@ -547,7 +563,7 @@ export const PromptOptimizer: React.FC = () => {
       )}
 
       {/* ─── Main two-column area ─────────────────────────────────── */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 divide-x divide-slate-200/70 dark:divide-slate-800/70 overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-border overflow-hidden">
         {/* LEFT: Input panel */}
         <div className="flex flex-col min-h-0 overflow-hidden">
           {/* Input header */}
@@ -585,8 +601,9 @@ export const PromptOptimizer: React.FC = () => {
               setInput(e.target.value);
               setErrorMessage(null);
             }}
+            aria-label="Prompt input"
             placeholder="Enter your prompt here, or use voice input..."
-            className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 text-sm leading-relaxed text-slate-800 dark:text-slate-200 focus:outline-none"
+            className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 text-sm leading-relaxed text-foreground focus:outline-none"
             spellCheck={false}
           />
 
@@ -664,14 +681,14 @@ export const PromptOptimizer: React.FC = () => {
             </div>
           </div>
 
-          {/* Output preview — fills remaining space */}
-          <pre className="flex-1 min-h-0 overflow-auto p-3 font-sans text-sm leading-relaxed whitespace-pre-wrap text-slate-700 dark:text-slate-300">
-            {output || input || (
-              <span className="text-slate-400 dark:text-slate-500 italic text-xs">
-                Your optimized prompt will appear here.
-              </span>
-            )}
-          </pre>
+          {/* Editable output panel — fills remaining space */}
+          <textarea
+            value={output}
+            onChange={(e) => setOutput(e.target.value)}
+            aria-label="Optimized prompt output"
+            placeholder="Your optimized prompt will appear here — you can edit it directly."
+            className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 font-sans text-sm leading-relaxed text-foreground focus:outline-none"
+          />
 
           {/* Best Practices — collapsible footer like other tools */}
           <div className="border-t border-slate-200/50 dark:border-slate-800/50 shrink-0">

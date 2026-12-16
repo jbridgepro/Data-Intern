@@ -1,183 +1,386 @@
+/**
+ * File path: src/features/quick-tools/pages/UnitConverter.tsx
+ *
+ * Upgraded Unit Converter:
+ * - Fixes 0 and negative number scientific-notation bug
+ * - Synchronous useMemo calculation (eliminates stale-unit flash on category switch)
+ * - 8 categories: Length, Weight, Temperature, Volume, Area, Speed, Time, Digital (SI & IEC)
+ * - Wired Copy & Clear buttons, "All Units" reference table, semantic tokens & full a11y
+ */
 
-import React, { useState, useEffect } from "react";
-import { Calculator, ArrowRightLeft, Copy, Trash2 } from "lucide-react";
+import React, { useState, useMemo } from "react";
+import { ArrowRightLeft, Copy, Check, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 
-type UnitCategory = "length" | "weight" | "temperature" | "digital";
+type UnitCategory =
+  | "length"
+  | "weight"
+  | "temperature"
+  | "volume"
+  | "area"
+  | "speed"
+  | "time"
+  | "digital";
 
-interface Unit {
+interface UnitDef {
   id: string;
   name: string;
-  factor: number; // Conversion factor to base unit
-  offset?: number; // For temperature
+  symbol: string;
+  factor?: number; // Conversion factor to category base unit
 }
 
-const UNITS: Record<UnitCategory, Unit[]> = {
+const CATEGORY_LABELS: Record<UnitCategory, string> = {
+  length: "Length",
+  weight: "Weight / Mass",
+  temperature: "Temperature",
+  volume: "Volume",
+  area: "Area",
+  speed: "Speed",
+  time: "Time",
+  digital: "Digital Storage",
+};
+
+const UNITS: Record<UnitCategory, UnitDef[]> = {
   length: [
-    { id: "m", name: "Meters", factor: 1 },
-    { id: "km", name: "Kilometers", factor: 1000 },
-    { id: "cm", name: "Centimeters", factor: 0.01 },
-    { id: "mm", name: "Millimeters", factor: 0.001 },
-    { id: "mi", name: "Miles", factor: 1609.34 },
-    { id: "yd", name: "Yards", factor: 0.9144 },
-    { id: "ft", name: "Feet", factor: 0.3048 },
-    { id: "in", name: "Inches", factor: 0.0254 },
+    { id: "m", name: "Meters", symbol: "m", factor: 1 },
+    { id: "km", name: "Kilometers", symbol: "km", factor: 1000 },
+    { id: "cm", name: "Centimeters", symbol: "cm", factor: 0.01 },
+    { id: "mm", name: "Millimeters", symbol: "mm", factor: 0.001 },
+    { id: "mi", name: "Miles", symbol: "mi", factor: 1609.344 },
+    { id: "yd", name: "Yards", symbol: "yd", factor: 0.9144 },
+    { id: "ft", name: "Feet", symbol: "ft", factor: 0.3048 },
+    { id: "in", name: "Inches", symbol: "in", factor: 0.0254 },
   ],
   weight: [
-    { id: "kg", name: "Kilograms", factor: 1 },
-    { id: "g", name: "Grams", factor: 0.001 },
-    { id: "mg", name: "Milligrams", factor: 0.000001 },
-    { id: "lb", name: "Pounds", factor: 0.453592 },
-    { id: "oz", name: "Ounces", factor: 0.0283495 },
+    { id: "kg", name: "Kilograms", symbol: "kg", factor: 1 },
+    { id: "g", name: "Grams", symbol: "g", factor: 0.001 },
+    { id: "mg", name: "Milligrams", symbol: "mg", factor: 0.000001 },
+    { id: "t", name: "Metric Tons", symbol: "t", factor: 1000 },
+    { id: "lb", name: "Pounds", symbol: "lb", factor: 0.45359237 },
+    { id: "oz", name: "Ounces", symbol: "oz", factor: 0.028349523125 },
   ],
   temperature: [
-    { id: "c", name: "Celsius", factor: 1 },
-    { id: "f", name: "Fahrenheit", factor: 1 }, // Special handling
-    { id: "k", name: "Kelvin", factor: 1 }, // Special handling
+    { id: "c", name: "Celsius", symbol: "°C" },
+    { id: "f", name: "Fahrenheit", symbol: "°F" },
+    { id: "k", name: "Kelvin", symbol: "K" },
+  ],
+  volume: [
+    { id: "l", name: "Liters", symbol: "L", factor: 1 },
+    { id: "ml", name: "Milliliters", symbol: "mL", factor: 0.001 },
+    { id: "m3", name: "Cubic Meters", symbol: "m³", factor: 1000 },
+    { id: "gal", name: "US Gallons", symbol: "gal", factor: 3.785411784 },
+    { id: "qt", name: "US Quarts", symbol: "qt", factor: 0.946352946 },
+    { id: "cup", name: "US Cups", symbol: "cup", factor: 0.2365882365 },
+    { id: "floz", name: "US Fluid Ounces", symbol: "fl oz", factor: 0.0295735295625 },
+  ],
+  area: [
+    { id: "m2", name: "Square Meters", symbol: "m²", factor: 1 },
+    { id: "km2", name: "Square Kilometers", symbol: "km²", factor: 1_000_000 },
+    { id: "ha", name: "Hectares", symbol: "ha", factor: 10_000 },
+    { id: "ac", name: "Acres", symbol: "ac", factor: 4046.8564224 },
+    { id: "ft2", name: "Square Feet", symbol: "ft²", factor: 0.09290304 },
+    { id: "in2", name: "Square Inches", symbol: "in²", factor: 0.00064516 },
+  ],
+  speed: [
+    { id: "mps", name: "Meters / sec", symbol: "m/s", factor: 1 },
+    { id: "kph", name: "Kilometers / hr", symbol: "km/h", factor: 1 / 3.6 },
+    { id: "mph", name: "Miles / hr", symbol: "mph", factor: 0.44704 },
+    { id: "kn", name: "Knots", symbol: "kn", factor: 0.5144444444 },
+  ],
+  time: [
+    { id: "s", name: "Seconds", symbol: "s", factor: 1 },
+    { id: "ms", name: "Milliseconds", symbol: "ms", factor: 0.001 },
+    { id: "min", name: "Minutes", symbol: "min", factor: 60 },
+    { id: "hr", name: "Hours", symbol: "hr", factor: 3600 },
+    { id: "day", name: "Days", symbol: "d", factor: 86400 },
+    { id: "wk", name: "Weeks", symbol: "wk", factor: 604800 },
   ],
   digital: [
-    { id: "b", name: "Bytes", factor: 1 },
-    { id: "kb", name: "Kilobytes", factor: 1024 },
-    { id: "mb", name: "Megabytes", factor: 1024 * 1024 },
-    { id: "gb", name: "Gigabytes", factor: 1024 * 1024 * 1024 },
-    { id: "tb", name: "Terabytes", factor: 1024 * 1024 * 1024 * 1024 },
+    { id: "bit", name: "Bits", symbol: "b", factor: 0.125 },
+    { id: "b", name: "Bytes", symbol: "B", factor: 1 },
+    { id: "kb", name: "Kilobytes (SI 1000)", symbol: "KB", factor: 1_000 },
+    { id: "kib", name: "Kibibytes (1024)", symbol: "KiB", factor: 1_024 },
+    { id: "mb", name: "Megabytes (SI)", symbol: "MB", factor: 1_000_000 },
+    { id: "mib", name: "Mebibytes (1024²)", symbol: "MiB", factor: 1_048_576 },
+    { id: "gb", name: "Gigabytes (SI)", symbol: "GB", factor: 1_000_000_000 },
+    { id: "gib", name: "Gibibytes (1024³)", symbol: "GiB", factor: 1_073_741_824 },
+    { id: "tb", name: "Terabytes (SI)", symbol: "TB", factor: 1_000_000_000_000 },
+    { id: "tib", name: "Tebibytes (1024⁴)", symbol: "TiB", factor: 1_099_511_627_776 },
   ],
 };
 
+function convertNumericValue(
+  category: UnitCategory,
+  value: number,
+  fromId: string,
+  toId: string,
+): number {
+  if (fromId === toId) return value;
+  if (category === "temperature") {
+    let celsius = value;
+    if (fromId === "f") celsius = ((value - 32) * 5) / 9;
+    else if (fromId === "k") celsius = value - 273.15;
+
+    if (toId === "f") return (celsius * 9) / 5 + 32;
+    if (toId === "k") return celsius + 273.15;
+    return celsius;
+  }
+  const fromDef = UNITS[category].find((u) => u.id === fromId);
+  const toDef = UNITS[category].find((u) => u.id === toId);
+  if (!fromDef?.factor || !toDef?.factor) return value;
+  return (value * fromDef.factor) / toDef.factor;
+}
+
+function formatConvertedNumber(res: number): string {
+  if (!Number.isFinite(res)) return "—";
+  if (res === 0) return "0";
+  const abs = Math.abs(res);
+  if (abs < 0.0001 || abs >= 1e12) {
+    return res.toExponential(4);
+  }
+  return parseFloat(res.toFixed(6)).toString();
+}
+
 export const UnitConverter: React.FC = () => {
   const [category, setCategory] = useState<UnitCategory>("length");
-  const [fromUnit, setFromUnit] = useState<string>(UNITS.length[0].id);
-  const [toUnit, setToUnit] = useState<string>(UNITS.length[1].id);
-  const [amount, setAmount] = useState<string>("1");
-  const [result, setResult] = useState<string>("");
+  const [fromUnit, setFromUnit] = useState<string>("m");
+  const [toUnit, setToUnit] = useState<string>("ft");
+  const [inputValue, setInputValue] = useState<string>("1");
+  const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    // Reset units when category changes
-    const defaultUnits = UNITS[category];
-    if (!defaultUnits.find(u => u.id === fromUnit)) setFromUnit(defaultUnits[0].id);
-    if (!defaultUnits.find(u => u.id === toUnit)) setToUnit(defaultUnits[1]?.id || defaultUnits[0].id);
-  }, [category]);
-
-  useEffect(() => {
-    convert();
-  }, [amount, fromUnit, toUnit, category]);
-
-  const convert = () => {
-    const val = parseFloat(amount);
-    if (isNaN(val)) {
-      setResult("");
-      return;
-    }
-
-    if (category === "temperature") {
-      let resultVal = val;
-      // Convert to Celsius first
-      if (fromUnit === "f") resultVal = (val - 32) * (5 / 9);
-      if (fromUnit === "k") resultVal = val - 273.15;
-      
-      // Convert from Celsius to target
-      if (toUnit === "f") resultVal = resultVal * (9 / 5) + 32;
-      if (toUnit === "k") resultVal = resultVal + 273.15;
-      
-      setResult(resultVal.toFixed(2));
-      return;
-    }
-
-    const from = UNITS[category].find((u) => u.id === fromUnit)?.factor || 1;
-    const to = UNITS[category].find((u) => u.id === toUnit)?.factor || 1;
-    const res = (val * from) / to;
-    
-    // Format nicely
-    setResult(res < 0.0001 ? res.toExponential(4) : res.toLocaleString(undefined, { maximumFractionDigits: 6 }));
+  const handleCategoryChange = (nextCategory: UnitCategory) => {
+    setCategory(nextCategory);
+    const list = UNITS[nextCategory];
+    setFromUnit(list[0].id);
+    setToUnit(list[1]?.id ?? list[0].id);
   };
 
-  const swapUnits = () => {
+  const parsedInput = useMemo(() => {
+    if (inputValue.trim() === "") return null;
+    const n = Number(inputValue);
+    return Number.isFinite(n) ? n : null;
+  }, [inputValue]);
+
+  const result = useMemo(() => {
+    if (parsedInput === null) return "";
+    return formatConvertedNumber(
+      convertNumericValue(category, parsedInput, fromUnit, toUnit),
+    );
+  }, [category, parsedInput, fromUnit, toUnit]);
+
+  const allConversions = useMemo(() => {
+    if (parsedInput === null) return [];
+    return UNITS[category].map((u) => ({
+      unit: u,
+      formatted: formatConvertedNumber(
+        convertNumericValue(category, parsedInput, fromUnit, u.id),
+      ),
+    }));
+  }, [category, parsedInput, fromUnit]);
+
+  const handleSwap = () => {
     setFromUnit(toUnit);
     setToUnit(fromUnit);
   };
 
+  const handleCopy = async () => {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(result);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // ignore
+    }
+  };
+
+  const currentUnits = UNITS[category];
+  const toUnitMeta = currentUnits.find((u) => u.id === toUnit);
+
   return (
-    <div className="flex h-full flex-col p-6">
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-900/20 dark:text-indigo-400">
-          <Calculator className="h-6 w-6" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-            Unit Converter
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Convert between common units of measurement
-          </p>
-        </div>
-      </div>
-
-      <div className="max-w-xl self-center w-full rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        
-        {/* Category Selector */}
-        <div className="mb-6 flex overflow-x-auto pb-2 scrollbar-hide gap-2">
-          {(Object.keys(UNITS) as UnitCategory[]).map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setCategory(cat)}
-              className={`rounded-full px-4 py-1.5 text-sm font-medium capitalize transition-colors ${
-                category === cat
-                  ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+    <div className="h-full overflow-y-auto bg-background text-foreground p-6">
+      <div className="mx-auto max-w-4xl space-y-6">
+        {/* Category Tabs */}
+        <div
+          role="tablist"
+          aria-label="Unit categories"
+          className="flex flex-wrap gap-1.5"
+        >
+          {(Object.keys(UNITS) as UnitCategory[]).map((cat) => {
+            const active = category === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleCategoryChange(cat)}
+                className={cn(
+                  "px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors",
+                  active
+                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                    : "bg-card text-muted-foreground border-border hover:text-foreground hover:bg-muted/60",
+                )}
+              >
+                {CATEGORY_LABELS[cat]}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="grid gap-6">
-          <div className="grid grid-cols-[1fr_auto_1fr] gap-4 items-end">
+        {/* Main Converter Card */}
+        <div className="rounded-xl border border-border bg-card text-card-foreground p-6 shadow-sm space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-end gap-4">
             {/* From */}
             <div className="space-y-2">
-              <label className="text-xs font-semibold uppercase text-slate-500">From</label>
-              <select
-                value={fromUnit}
-                onChange={(e) => setFromUnit(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-              >
-                {UNITS[category].map((u) => (
-                  <option key={u.id} value={u.id}>{u.name}</option>
-                ))}
-              </select>
-              <input
+              <Label htmlFor="uc-from-value" className="text-xs">
+                From
+              </Label>
+              <Select value={fromUnit} onValueChange={setFromUnit}>
+                <SelectTrigger aria-label="From unit" className="bg-background">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {currentUnits.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.name} ({u.symbol})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Input
+                id="uc-from-value"
                 type="number"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-lg font-medium focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
+                step="any"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                placeholder="Enter value..."
+                className="font-mono text-base h-11 bg-background"
               />
             </div>
 
-            {/* Swap */}
-            <button
-              onClick={swapUnits}
-              className="mb-3 rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
-            >
-              <ArrowRightLeft className="h-5 w-5" />
-            </button>
+            {/* Swap Button */}
+            <div className="flex justify-center pb-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={handleSwap}
+                aria-label="Swap units"
+                title="Swap units"
+                className="h-10 w-10 rounded-full"
+              >
+                <ArrowRightLeft className="h-4 w-4" />
+              </Button>
+            </div>
 
             {/* To */}
             <div className="space-y-2">
-              <label className="text-xs font-semibold uppercase text-slate-500">To</label>
-              <select
-                value={toUnit}
-                onChange={(e) => setToUnit(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
+              <Label htmlFor="uc-to-result" className="text-xs">
+                To
+              </Label>
+              <Select value={toUnit} onValueChange={setToUnit}>
+                <SelectTrigger aria-label="To unit" className="bg-background">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {currentUnits.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.name} ({u.symbol})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div
+                id="uc-to-result"
+                aria-live="polite"
+                className="h-11 px-3 rounded-md border border-border bg-muted/40 flex items-center justify-between gap-2 overflow-x-auto"
               >
-                {UNITS[category].map((u) => (
-                  <option key={u.id} value={u.id}>{u.name}</option>
-                ))}
-              </select>
-              <div className="flex h-[46px] w-full items-center rounded-lg border border-indigo-100 bg-indigo-50 px-3 text-lg font-bold text-indigo-700 dark:border-indigo-900/50 dark:bg-indigo-900/20 dark:text-indigo-300">
-                {result || "---"}
+                <span className="font-mono text-base font-semibold text-foreground truncate">
+                  {result || "—"}
+                </span>
+                {toUnitMeta && (
+                  <span className="text-xs font-mono text-muted-foreground shrink-0">
+                    {toUnitMeta.symbol}
+                  </span>
+                )}
               </div>
             </div>
           </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setInputValue("")}
+              disabled={!inputValue}
+              className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Clear
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleCopy}
+              disabled={!result}
+              className="gap-1.5 text-xs"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy Result
+                </>
+              )}
+            </Button>
+          </div>
         </div>
+
+        {/* All Units Reference Grid */}
+        {allConversions.length > 0 && (
+          <div className="rounded-xl border border-border bg-card text-card-foreground p-5 shadow-xs space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              All {CATEGORY_LABELS[category]} Equivalents
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+              {allConversions.map(({ unit, formatted }) => (
+                <div
+                  key={unit.id}
+                  className={cn(
+                    "rounded-lg border px-3 py-2 flex items-baseline justify-between gap-2 text-xs",
+                    unit.id === toUnit
+                      ? "border-primary/40 bg-primary/5"
+                      : "border-border bg-background",
+                  )}
+                >
+                  <span className="text-muted-foreground truncate">
+                    {unit.name}
+                  </span>
+                  <span className="font-mono font-semibold text-foreground shrink-0">
+                    {formatted} {unit.symbol}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

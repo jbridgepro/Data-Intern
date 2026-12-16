@@ -1,588 +1,553 @@
 /**
  * File path: ./src/features/find-replace/components/ResultsPreview.tsx
  *
- * Front-end: Results preview component for Find and Replace feature.
- * Displays search results organised by source type (folder / filename / content),
- * with collapsible file groups, file-level selection, match highlighting,
- * replace preview, keyboard navigation, and a summary bar.
+ * Front-end: Virtualized Find & Replace results viewer (@tanstack/react-virtual).
+ * Features:
+ * - O(1) match selection (no results.find inside render loops)
+ * - Relative paths with bold filenames, DIR/FILE badges instead of line 0
+ * - Open File (openPath) + Reveal in Finder (revealItemInDir) + Copy Path
+ * - Deletion preview (strikethrough when replaceQuery === "")
+ * - Keyboard navigation (ArrowUp/ArrowDown/Space/Enter) & accessible checkboxes
+ * - Semantic theme tokens & single root TooltipProvider
  */
 
-import { useState, useEffect, useRef, useCallback } from "react";
-import {
-    FileText, Check, ChevronDown, ChevronRight,
-    Folder, File, Copy, Search, Clock, Minus,
-    ExternalLink
-} from "lucide-react";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import {
-    Tooltip, TooltipTrigger, TooltipContent, TooltipProvider
-} from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { FileResult, Match } from "../utils/searchLogic";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
-
-/* ────────────────────────────────────────── */
-/*                  Props                     */
-/* ────────────────────────────────────────── */
+import {
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  Folder,
+  Copy,
+  Check,
+  ExternalLink,
+  FolderOpen,
+  Search,
+  ChevronsUpDown,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { revealItemInDir, openPath } from "@tauri-apps/plugin-opener";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
 
 interface ResultsPreviewProps {
-    /** Grouped search results from the backend */
-    results: FileResult[];
-    /** Toggle a single match's selection by file path + local index */
-    onSelectMatch: (file: string, matchIdx: number) => void;
-    /** Bulk-select or deselect all matches whose IDs are in the list */
-    onToggleFileSelection: (matchIds: string[], select: boolean) => void;
-    /** Set of currently-selected composite match IDs */
-    selectedMatches: Set<string>;
-    /** Active search query (used for highlighting) */
-    searchQuery: string;
-    /** Active replace query (used for inline preview) */
-    replaceQuery?: string;
-    /** Global index of the keyboard-focused match (if any) */
-    focusedMatchIndex?: number | null;
-    /** Whether at least one search has been executed in this session */
-    hasSearched?: boolean;
-    /** Duration of the last completed search in milliseconds */
-    searchDuration?: number | null;
+  results: FileResult[];
+  rootPath: string;
+  searchId: string | null;
+  onToggleMatch: (matchId: string) => void;
+  onToggleFileSelection: (matchIds: string[], select: boolean) => void;
+  selectedMatches: Set<string>;
+  searchQuery: string;
+  replaceQuery: string;
+  hasSearched: boolean;
+  searchDuration: number | null;
 }
 
-/* ────────────────────────────────────────── */
-/*               Component                    */
-/* ────────────────────────────────────────── */
+type FlatRow =
+  | { type: "section"; id: string; title: string; count: number; badge: string }
+  | {
+      type: "file";
+      id: string;
+      path: string;
+      matchIds: string[];
+      contentMatchIds: string[];
+      matchCount: number;
+      isFolder: boolean;
+      isCollapsed: boolean;
+    }
+  | {
+      type: "match";
+      id: string;
+      matchId: string;
+      path: string;
+      match: Match;
+    };
+
+function formatRelativePath(fullPath: string, rootPath: string): {
+  fileName: string;
+  dirPath: string;
+} {
+  const normalizedRoot = rootPath.replace(/[/\\]+$/, "");
+  const rel =
+    normalizedRoot && fullPath.startsWith(normalizedRoot)
+      ? fullPath.slice(normalizedRoot.length).replace(/^[/\\]+/, "")
+      : fullPath;
+  const sepIdx = Math.max(rel.lastIndexOf("/"), rel.lastIndexOf("\\"));
+  if (sepIdx === -1) return { fileName: rel, dirPath: "" };
+  return {
+    fileName: rel.slice(sepIdx + 1),
+    dirPath: rel.slice(0, sepIdx),
+  };
+}
 
 export const ResultsPreview = ({
-    results,
-    onSelectMatch,
-    onToggleFileSelection,
-    selectedMatches,
-    searchQuery,
-    replaceQuery,
-    focusedMatchIndex,
-    hasSearched = false,
-    searchDuration,
+  results,
+  rootPath,
+  searchId,
+  onToggleMatch,
+  onToggleFileSelection,
+  selectedMatches,
+  searchQuery,
+  replaceQuery,
+  hasSearched,
 }: ResultsPreviewProps) => {
-    const scrollRef = useRef<HTMLDivElement>(null);
-    const focusedElementRef = useRef<HTMLDivElement>(null);
+  const [collapsedFiles, setCollapsedFiles] = useState<Set<string>>(new Set());
+  const [copiedPath, setCopiedPath] = useState<string | null>(null);
+  const [focusedRowIndex, setFocusedRowIndex] = useState<number | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-    /** Tracks which file groups are collapsed (keys: "filePath:sectionKey") */
-    const [collapsedFiles, setCollapsedFiles] = useState<Set<string>>(new Set());
+  // Reset collapse state ONLY when a new search begins (not on every streamed batch)
+  useEffect(() => {
+    setCollapsedFiles(new Set());
+    setFocusedRowIndex(null);
+  }, [searchId]);
 
-    /** Tracks a recently-copied path for brief visual feedback */
-    const [copiedPath, setCopiedPath] = useState<string | null>(null);
+  const toggleFileCollapse = useCallback((key: string) => {
+    setCollapsedFiles((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
 
-    /* Scroll to the focused match when using keyboard navigation */
-    useEffect(() => {
-        if (
-            focusedMatchIndex !== null &&
-            focusedMatchIndex !== undefined &&
-            focusedElementRef.current
-        ) {
-            focusedElementRef.current.scrollIntoView({
-                behavior: "smooth",
-                block: "center",
-            });
-        }
-    }, [focusedMatchIndex]);
-
-    /* Reset collapsed state when result set changes significantly */
-    useEffect(() => {
-        setCollapsedFiles(new Set());
-    }, [results.length]);
-
-    /* ── Collapse / Expand helpers ── */
-
-    /** Toggle a single file group between collapsed and expanded */
-    const toggleCollapse = useCallback((fileKey: string) => {
-        setCollapsedFiles((prev) => {
-            const next = new Set(prev);
-            if (next.has(fileKey)) next.delete(fileKey);
-            else next.add(fileKey);
-            return next;
-        });
-    }, []);
-
-    /** Collapse or expand every file group in a section at once */
-    const toggleCollapseAll = useCallback(
-        (fileKeys: string[], collapse: boolean) => {
-            setCollapsedFiles((prev) => {
-                const next = new Set(prev);
-                fileKeys.forEach((key) => {
-                    if (collapse) next.add(key);
-                    else next.delete(key);
-                });
-                return next;
-            });
-        },
-        []
-    );
-
-    /* ── Clipboard helper ── */
-
-    /** Copy a file path to the clipboard with brief UI feedback */
-    const handleCopyPath = useCallback(async (path: string) => {
-        try {
-            await navigator.clipboard.writeText(path);
-            setCopiedPath(path);
-            setTimeout(() => setCopiedPath(null), 2000);
-        } catch (e) {
-            console.error("Failed to copy path", e);
-        }
-    }, []);
-
-    /** Open the file's parent directory in the system file manager (e.g. Finder) */
-    const handleRevealInFinder = useCallback(async (path: string) => {
-        try {
-            await revealItemInDir(path);
-        } catch (e) {
-            console.error("Failed to reveal item in directory:", e);
-        }
-    }, []);
-
-    /* ── File-level selection helper ── */
-
-    /** Toggle all matches within a single file (select-all or deselect-all) */
-    const handleFileToggle = useCallback(
-        (fileResult: FileResult) => {
-            const matchIds = fileResult.matches.map(
-                (m) => `${fileResult.path}:${m.line}:${m.matchIndex}`
-            );
-            const allSelected = matchIds.every((id) => selectedMatches.has(id));
-            onToggleFileSelection(matchIds, !allSelected);
-        },
-        [selectedMatches, onToggleFileSelection]
-    );
-
-    /* ────────────────────────── Empty States ────────────────────────── */
-
-    /* Initial state – no search performed yet */
-    if (!hasSearched && results.length === 0) {
-        return (
-            <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground p-8">
-                <div className="rounded-2xl bg-muted/30 p-6 mb-4">
-                    <Search className="h-12 w-12 opacity-30" />
-                </div>
-                <p className="text-sm font-medium">Start a search</p>
-                <p className="text-xs opacity-60 mt-1 max-w-xs text-center">
-                    Enter a search query and select a folder to find matches across your files
-                </p>
-                {/* Quick-reference shortcut hints */}
-                <div className="mt-6 grid grid-cols-2 gap-3 text-xs text-muted-foreground/70">
-                    <div className="flex items-center gap-2 bg-muted/20 rounded-lg px-3 py-2">
-                        <kbd className="bg-muted rounded px-1.5 py-0.5 text-[10px] font-mono">Enter</kbd>
-                        <span>Search</span>
-                    </div>
-                    <div className="flex items-center gap-2 bg-muted/20 rounded-lg px-3 py-2">
-                        <kbd className="bg-muted rounded px-1.5 py-0.5 text-[10px] font-mono">Aa</kbd>
-                        <span>Match case</span>
-                    </div>
-                    <div className="flex items-center gap-2 bg-muted/20 rounded-lg px-3 py-2">
-                        <kbd className="bg-muted rounded px-1.5 py-0.5 text-[10px] font-mono">.*</kbd>
-                        <span>Regex</span>
-                    </div>
-                    <div className="flex items-center gap-2 bg-muted/20 rounded-lg px-3 py-2">
-                        <kbd className="bg-muted rounded px-1.5 py-0.5 text-[10px] font-mono">Ab</kbd>
-                        <span>Whole word</span>
-                    </div>
-                </div>
-            </div>
-        );
+  const handleCopyPath = useCallback(async (path: string) => {
+    try {
+      await navigator.clipboard.writeText(path);
+      setCopiedPath(path);
+      setTimeout(() => setCopiedPath((prev) => (prev === path ? null : prev)), 1800);
+    } catch {
+      // ignore clipboard failures
     }
+  }, []);
 
-    /* Post-search empty state – search completed but found nothing */
-    if (results.length === 0) {
-        return (
-            <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground p-8">
-                <FileText className="h-16 w-16 mb-4 opacity-20" />
-                <p className="text-sm font-medium">No results found</p>
-                <p className="text-xs opacity-60 mt-1">
-                    Try adjusting your search terms or options
-                </p>
-                <div className="mt-4 text-xs text-muted-foreground/70 space-y-1">
-                    <p>• Check your search query spelling</p>
-                    <p>• Try different search options (case-sensitive, regex, etc.)</p>
-                    <p>• Verify the selected folder contains the files you're looking for</p>
-                </div>
-            </div>
-        );
-    }
-
-    /* ─────────────────── Organise results by source type ────────────────── */
-
-    let globalMatchIndex = 0;
-
+  // Build flattened list of virtualizable rows
+  const flatRows = useMemo<FlatRow[]>(() => {
     const folderResults: FileResult[] = [];
-    const fileResults: FileResult[] = [];
+    const filenameResults: FileResult[] = [];
     const contentResults: FileResult[] = [];
 
-    /**
-     * Infer the source of a match when the backend doesn't provide one.
-     * The Rust backend sets line=0 for filename matches and line>=1 for
-     * content matches; it currently doesn't emit folder matches.
-     */
-    const inferSource = (match: Match): Match["source"] => {
-        if (match.source) return match.source;
-        if (match.line === 0) return "filename";
-        return "content";
-    };
+    for (const res of results) {
+      const folderM = res.matches.filter((m) => m.source === "folder");
+      const filenameM = res.matches.filter((m) => m.source === "filename");
+      const contentM = res.matches.filter((m) => m.source === "content");
+      if (folderM.length) folderResults.push({ path: res.path, matches: folderM });
+      if (filenameM.length) filenameResults.push({ path: res.path, matches: filenameM });
+      if (contentM.length) contentResults.push({ path: res.path, matches: contentM });
+    }
 
-    results.forEach((res) => {
-        const folderMatches = res.matches.filter((m) => inferSource(m) === "folder");
-        const filenameMatches = res.matches.filter((m) => inferSource(m) === "filename");
-        const docMatches = res.matches.filter((m) => inferSource(m) === "content");
+    const rows: FlatRow[] = [];
 
-        if (folderMatches.length > 0) folderResults.push({ ...res, matches: folderMatches });
-        if (filenameMatches.length > 0) fileResults.push({ ...res, matches: filenameMatches });
-        if (docMatches.length > 0) contentResults.push({ ...res, matches: docMatches });
-    });
+    const appendGroup = (
+      sectionKey: string,
+      title: string,
+      badge: string,
+      group: FileResult[],
+      isFolder: boolean,
+    ) => {
+      if (group.length === 0) return;
+      const total = group.reduce((acc, g) => acc + g.matches.length, 0);
+      rows.push({ type: "section", id: `sec:${sectionKey}`, title, count: total, badge });
 
-    /* Total match counts per section */
-    const folderMatchCount = folderResults.reduce((acc, r) => acc + r.matches.length, 0);
-    const fileMatchCount = fileResults.reduce((acc, r) => acc + r.matches.length, 0);
-    const contentMatchCount = contentResults.reduce((acc, r) => acc + r.matches.length, 0);
-    const totalMatchCount = folderMatchCount + fileMatchCount + contentMatchCount;
-
-    /* ─────────────────── Render helpers ──────────────────── */
-
-    /** Render a single match row with highlight + replace preview */
-    const renderMatchRow = (fileResult: FileResult, match: Match, idx: number) => {
-        const matchId = `${fileResult.path}:${match.line}:${match.matchIndex}`;
-        const isSelected = selectedMatches.has(matchId);
-        const currentGlobalIndex = globalMatchIndex++;
-        const isFocused = focusedMatchIndex === currentGlobalIndex;
-
-        /* Use UTF-16 indices for correct JS string slicing */
-        const charIndex = match.matchIndexUtf16 ?? match.matchIndex;
-        const charLength = match.lengthUtf16 ?? match.length;
-
-        const before = match.content.substring(0, charIndex);
-        const matched = match.content.substring(charIndex, charIndex + charLength);
-        const after = match.content.substring(charIndex + charLength);
-
-        /* Infer match source before using it in lookups */
-        const matchSource = inferSource(match);
-
-        /* Resolve the original match index for the callback */
-        const originalRes = results.find((r) => r.path === fileResult.path);
-        const originalIdx =
-            originalRes?.matches.findIndex(
-                (m) =>
-                    m.line === match.line &&
-                    m.matchIndex === match.matchIndex &&
-                    inferSource(m) === matchSource
-            ) ?? -1;
-
-        return (
-            <div
-                key={`${match.line}-${match.matchIndex}-${matchSource}-${idx}`}
-                ref={isFocused ? focusedElementRef : null}
-                className={cn(
-                    "flex items-start gap-3 px-3 py-2.5 transition-all cursor-pointer group/match",
-                    "hover:bg-accent/50 dark:hover:bg-accent/20",
-                    isSelected && "bg-blue-50/60 dark:bg-blue-900/15",
-                    isFocused &&
-                        "ring-2 ring-blue-500 dark:ring-blue-400 bg-blue-50/80 dark:bg-blue-900/25"
-                )}
-                onClick={() => originalIdx !== -1 && onSelectMatch(fileResult.path, originalIdx)}
-            >
-                {/* Selection checkbox */}
-                <div
-                    className={cn(
-                        "mt-0.5 w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0",
-                        isSelected
-                            ? "bg-blue-500 border-blue-500 text-white"
-                            : "border-slate-300 dark:border-slate-600 group-hover/match:border-blue-400"
-                    )}
-                >
-                    {isSelected && <Check className="h-3 w-3" />}
-                </div>
-
-                {/* Line number */}
-                <span className="text-[11px] font-mono text-muted-foreground/60 w-8 pt-0.5 shrink-0 text-right tabular-nums">
-                    {match.line}
-                </span>
-
-                {/* Content with search-term highlighting + replace preview */}
-                <div className="flex-1 text-sm font-mono text-foreground/80 break-all whitespace-pre-wrap min-w-0 leading-relaxed">
-                    <span className="text-muted-foreground/80">{before}</span>
-                    <span className="bg-yellow-200/80 dark:bg-yellow-500/30 text-foreground font-semibold px-0.5 rounded">
-                        {matched}
-                    </span>
-                    {replaceQuery !== undefined && replaceQuery !== "" && (
-                        <>
-                            <span className="mx-1 text-muted-foreground/40">→</span>
-                            <span className="bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-200 font-semibold px-0.5 rounded border border-green-200/60 dark:border-green-800/60">
-                                {replaceQuery}
-                            </span>
-                        </>
-                    )}
-                    <span className="text-muted-foreground/80">{after}</span>
-                </div>
-            </div>
-        );
-    };
-
-    /** Render a collapsible file group with a header and match rows */
-    const renderFileGroup = (fileResult: FileResult, sectionKey: string) => {
-        const fileKey = `${fileResult.path}:${sectionKey}`;
+      for (const file of group) {
+        const fileKey = `${sectionKey}:${file.path}`;
         const isCollapsed = collapsedFiles.has(fileKey);
+        const matchIds = file.matches.map((m) => `${file.path}:${m.line}:${m.matchIndex}`);
+        const contentMatchIds = file.matches
+          .filter((m) => m.source === "content")
+          .map((m) => `${file.path}:${m.line}:${m.matchIndex}`);
 
-        /* Determine file-level selection state for the header checkbox */
-        const fileMatchIds = fileResult.matches.map(
-            (m) => `${fileResult.path}:${m.line}:${m.matchIndex}`
-        );
-        const selectedInFile = fileMatchIds.filter((id) => selectedMatches.has(id)).length;
-        const allSelected = selectedInFile === fileMatchIds.length;
-        const someSelected = selectedInFile > 0 && !allSelected;
+        rows.push({
+          type: "file",
+          id: fileKey,
+          path: file.path,
+          matchIds,
+          contentMatchIds,
+          matchCount: file.matches.length,
+          isFolder,
+          isCollapsed,
+        });
 
-        return (
-            <div
-                key={fileKey}
-                className="bg-card rounded-xl border border-border/60 overflow-hidden shadow-sm hover:shadow-md transition-shadow group/file"
-            >
-                {/* ── File Header ── */}
-                <div className="px-3 py-2 bg-muted/30 border-b border-border/40 flex items-center gap-2">
-                    {/* Collapse / expand toggle */}
-                    <button
-                        onClick={() => toggleCollapse(fileKey)}
-                        className="p-0.5 rounded hover:bg-muted/60 transition-colors shrink-0"
-                        aria-label={isCollapsed ? "Expand" : "Collapse"}
-                    >
-                        {isCollapsed ? (
-                            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
-                        ) : (
-                            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+        if (!isCollapsed) {
+          for (const m of file.matches) {
+            const matchId = `${file.path}:${m.line}:${m.matchIndex}`;
+            rows.push({
+              type: "match",
+              id: `${sectionKey}:${matchId}`,
+              matchId,
+              path: file.path,
+              match: m,
+            });
+          }
+        }
+      }
+    };
+
+    appendGroup("content", "Content Matches", "CONTENT", contentResults, false);
+    appendGroup("filename", "File Name Matches", "FILE", filenameResults, false);
+    appendGroup("folder", "Folder Matches", "DIR", folderResults, true);
+
+    return rows;
+  }, [results, collapsedFiles]);
+
+  const rowVirtualizer = useVirtualizer({
+    count: flatRows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: (idx) => {
+      const row = flatRows[idx];
+      if (!row) return 34;
+      if (row.type === "section") return 36;
+      if (row.type === "file") return 38;
+      return 32;
+    },
+    overscan: 12,
+  });
+
+  // Keyboard navigation across virtual rows
+  const handleListKeyDown = (e: React.KeyboardEvent) => {
+    if (flatRows.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      const next =
+        focusedRowIndex === null
+          ? 0
+          : Math.min(flatRows.length - 1, focusedRowIndex + 1);
+      setFocusedRowIndex(next);
+      rowVirtualizer.scrollToIndex(next, { align: "auto" });
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      const prev =
+        focusedRowIndex === null ? 0 : Math.max(0, focusedRowIndex - 1);
+      setFocusedRowIndex(prev);
+      rowVirtualizer.scrollToIndex(prev, { align: "auto" });
+    } else if (e.key === " " && focusedRowIndex !== null) {
+      const row = flatRows[focusedRowIndex];
+      if (row?.type === "match" && row.match.source === "content") {
+        e.preventDefault();
+        onToggleMatch(row.matchId);
+      } else if (row?.type === "file") {
+        e.preventDefault();
+        toggleFileCollapse(row.id);
+      }
+    } else if (e.key === "Enter" && focusedRowIndex !== null) {
+      const row = flatRows[focusedRowIndex];
+      if (row?.type === "match" || row?.type === "file") {
+        e.preventDefault();
+        openPath(row.path).catch(() => revealItemInDir(row.path).catch(() => {}));
+      }
+    }
+  };
+
+  const allFileKeys = useMemo(
+    () => flatRows.filter((r) => r.type === "file").map((r) => r.id),
+    [flatRows],
+  );
+  const allCollapsed =
+    allFileKeys.length > 0 && allFileKeys.every((k) => collapsedFiles.has(k));
+
+  const toggleAllCollapsed = () => {
+    if (allCollapsed) setCollapsedFiles(new Set());
+    else setCollapsedFiles(new Set(allFileKeys));
+  };
+
+  if (results.length === 0) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center p-8 text-center">
+        <div className="p-4 rounded-2xl bg-muted/60 mb-4">
+          <Search className="h-8 w-8 text-muted-foreground" />
+        </div>
+        <h3 className="text-sm font-semibold text-foreground">
+          {hasSearched ? "No matches found" : "Search across your files"}
+        </h3>
+        <p className="text-xs text-muted-foreground mt-1 max-w-sm">
+          {hasSearched
+            ? `No results matched "${searchQuery}". Try adjusting your filters, regex, or case sensitivity.`
+            : "Pick a folder, enter a search term or regex, and press Enter to preview matches with instant replace and Undo."}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <TooltipProvider delayDuration={300}>
+      <div className="h-full flex flex-col">
+        {/* Compact Results Toolbar */}
+        <div className="flex items-center justify-between px-4 py-1.5 border-b border-border bg-card/40 text-xs text-muted-foreground shrink-0">
+          <span>
+            Use <kbd className="px-1 py-0.5 rounded border border-border bg-background font-mono text-[10px]">↑</kbd>{" "}
+            <kbd className="px-1 py-0.5 rounded border border-border bg-background font-mono text-[10px]">↓</kbd> to navigate,{" "}
+            <kbd className="px-1 py-0.5 rounded border border-border bg-background font-mono text-[10px]">Space</kbd> to select,{" "}
+            <kbd className="px-1 py-0.5 rounded border border-border bg-background font-mono text-[10px]">Enter</kbd> to open
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={toggleAllCollapsed}
+            className="h-6 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+          >
+            <ChevronsUpDown className="h-3.5 w-3.5" />
+            {allCollapsed ? "Expand All" : "Collapse All"}
+          </Button>
+        </div>
+
+        {/* Virtualized Scroll Viewport */}
+        <div
+          ref={scrollRef}
+          tabIndex={0}
+          onKeyDown={handleListKeyDown}
+          aria-label="Search results"
+          className="flex-1 overflow-y-auto focus:outline-none"
+        >
+          <div
+            style={{
+              height: `${rowVirtualizer.getTotalSize()}px`,
+              width: "100%",
+              position: "relative",
+            }}
+          >
+            {rowVirtualizer.getVirtualItems().map((vRow) => {
+              const row = flatRows[vRow.index];
+              if (!row) return null;
+              const isFocused = focusedRowIndex === vRow.index;
+
+              return (
+                <div
+                  key={row.id}
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    width: "100%",
+                    height: `${vRow.size}px`,
+                    transform: `translateY(${vRow.start}px)`,
+                  }}
+                >
+                  {row.type === "section" && (
+                    <div className="h-full flex items-center justify-between px-4 bg-muted/70 border-b border-border text-xs font-semibold text-foreground">
+                      <span>{row.title}</span>
+                      <span className="rounded-full bg-background border border-border px-2 py-0.5 text-[11px] font-mono tabular-nums text-muted-foreground">
+                        {row.count.toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+
+                  {row.type === "file" && (() => {
+                    const { fileName, dirPath } = formatRelativePath(row.path, rootPath);
+                    const selectedInFile = row.contentMatchIds.filter((id) =>
+                      selectedMatches.has(id),
+                    ).length;
+                    const allSelected =
+                      row.contentMatchIds.length > 0 &&
+                      selectedInFile === row.contentMatchIds.length;
+                    const someSelected = selectedInFile > 0 && !allSelected;
+
+                    return (
+                      <div
+                        className={cn(
+                          "group/file h-full flex items-center gap-2 px-3 bg-card/80 border-b border-border/60 hover:bg-accent/50 transition-colors",
+                          isFocused && "ring-1 ring-inset ring-ring bg-accent/60",
                         )}
-                    </button>
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleFileCollapse(row.id)}
+                          aria-expanded={!row.isCollapsed}
+                          aria-label={row.isCollapsed ? `Expand ${fileName}` : `Collapse ${fileName}`}
+                          className="p-0.5 rounded text-muted-foreground hover:text-foreground"
+                        >
+                          {row.isCollapsed ? (
+                            <ChevronRight className="h-4 w-4" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4" />
+                          )}
+                        </button>
 
-                    {/* File-level selection checkbox */}
-                    <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            handleFileToggle(fileResult);
+                        {row.contentMatchIds.length > 0 && (
+                          <button
+                            type="button"
+                            role="checkbox"
+                            aria-checked={
+                              allSelected ? true : someSelected ? "mixed" : false
+                            }
+                            aria-label={`Select all matches in ${fileName}`}
+                            onClick={() =>
+                              onToggleFileSelection(row.contentMatchIds, !allSelected)
+                            }
+                            className={cn(
+                              "h-4 w-4 rounded border flex items-center justify-center shrink-0 transition-colors",
+                              allSelected || someSelected
+                                ? "bg-primary border-primary text-primary-foreground"
+                                : "border-border bg-background hover:border-primary/60",
+                            )}
+                          >
+                            {allSelected && <Check className="h-3 w-3" />}
+                            {someSelected && (
+                              <span className="h-0.5 w-2 bg-primary-foreground rounded" />
+                            )}
+                          </button>
+                        )}
+
+                        {row.isFolder ? (
+                          <Folder className="h-4 w-4 text-amber-500 shrink-0" />
+                        ) : (
+                          <FileText className="h-4 w-4 text-primary shrink-0" />
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => toggleFileCollapse(row.id)}
+                          className="flex items-baseline gap-2 min-w-0 flex-1 text-left"
+                        >
+                          <span className="text-xs font-semibold text-foreground truncate">
+                            {fileName}
+                          </span>
+                          {dirPath && (
+                            <span className="text-[11px] text-muted-foreground truncate">
+                              {dirPath}
+                            </span>
+                          )}
+                        </button>
+
+                        <span className="text-[11px] font-mono tabular-nums text-muted-foreground bg-muted px-1.5 py-0.5 rounded shrink-0">
+                          {row.matchCount}
+                        </span>
+
+                        <div className="flex items-center gap-0.5 opacity-0 group-hover/file:opacity-100 group-focus-within/file:opacity-100 transition-opacity shrink-0">
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                onClick={() => openPath(row.path).catch(() => {})}
+                                aria-label={`Open ${fileName}`}
+                                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>Open file</TooltipContent>
+                          </Tooltip>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                onClick={() => revealItemInDir(row.path).catch(() => {})}
+                                aria-label={`Reveal ${fileName} in folder`}
+                                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                              >
+                                <FolderOpen className="h-3.5 w-3.5" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>Reveal in folder</TooltipContent>
+                          </Tooltip>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyPath(row.path)}
+                                aria-label={`Copy path for ${fileName}`}
+                                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                              >
+                                {copiedPath === row.path ? (
+                                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>Copy path</TooltipContent>
+                          </Tooltip>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {row.type === "match" && (() => {
+                    const m = row.match;
+                    const isContent = m.source === "content";
+                    const isSelected = selectedMatches.has(row.matchId);
+                    const idx = m.matchIndexUtf16 ?? m.matchIndex;
+                    const len = m.lengthUtf16 ?? m.length;
+                    const before = m.content.slice(0, idx);
+                    const matched = m.content.slice(idx, idx + len);
+                    const after = m.content.slice(idx + len);
+
+                    return (
+                      <div
+                        role={isContent ? "checkbox" : undefined}
+                        aria-checked={isContent ? isSelected : undefined}
+                        onClick={() => {
+                          setFocusedRowIndex(vRow.index);
+                          if (isContent) onToggleMatch(row.matchId);
                         }}
                         className={cn(
-                            "w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0",
-                            allSelected
-                                ? "bg-blue-500 border-blue-500 text-white"
-                                : someSelected
-                                  ? "bg-blue-200 border-blue-400 dark:bg-blue-800 dark:border-blue-600"
-                                  : "border-muted-foreground/30 hover:border-blue-400"
+                          "h-full flex items-center gap-2.5 pl-9 pr-4 border-b border-border/30 font-mono text-xs transition-colors",
+                          isContent ? "cursor-pointer" : "cursor-default opacity-85",
+                          isSelected
+                            ? "bg-primary/10"
+                            : "bg-background hover:bg-muted/50",
+                          isFocused && "ring-1 ring-inset ring-ring",
                         )}
-                        aria-label="Toggle file selection"
-                    >
-                        {allSelected && <Check className="h-3 w-3" />}
-                        {someSelected && <Minus className="h-2 w-2 text-blue-600 dark:text-blue-300" />}
-                    </button>
+                      >
+                        {isContent ? (
+                          <span
+                            className={cn(
+                              "h-3.5 w-3.5 rounded border flex items-center justify-center shrink-0",
+                              isSelected
+                                ? "bg-primary border-primary text-primary-foreground"
+                                : "border-border bg-card",
+                            )}
+                          >
+                            {isSelected && <Check className="h-2.5 w-2.5" />}
+                          </span>
+                        ) : (
+                          <span className="h-3.5 w-3.5 shrink-0" />
+                        )}
 
-                    {/* File path (clicking also toggles collapse) */}
-                    <span
-                        className="text-xs font-mono text-muted-foreground truncate flex-1 cursor-pointer"
-                        title={fileResult.path}
-                        onClick={() => toggleCollapse(fileKey)}
-                    >
-                        {fileResult.path}
-                    </span>
+                        {isContent ? (
+                          <span className="w-10 text-right text-[11px] text-muted-foreground tabular-nums shrink-0 select-none">
+                            {m.line}
+                          </span>
+                        ) : (
+                          <span className="w-10 text-center text-[10px] font-sans font-semibold uppercase rounded bg-muted text-muted-foreground px-1 py-0.5 shrink-0">
+                            {m.source === "folder" ? "DIR" : "FILE"}
+                          </span>
+                        )}
 
-                    {/* Action buttons (visible on hover) */}
-                    <TooltipProvider delayDuration={200}>
-                        {/* Copy path */}
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <button
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleCopyPath(fileResult.path);
-                                    }}
-                                    className="p-1 rounded hover:bg-muted/60 transition-colors opacity-0 group-hover/file:opacity-100 shrink-0"
-                                    aria-label="Copy path"
-                                >
-                                    {copiedPath === fileResult.path ? (
-                                        <Check className="h-3 w-3 text-green-500" />
-                                    ) : (
-                                        <Copy className="h-3 w-3 text-muted-foreground" />
-                                    )}
-                                </button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">Copy path</TooltipContent>
-                        </Tooltip>
-
-                        {/* Open file location in system file manager */}
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <button
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleRevealInFinder(fileResult.path);
-                                    }}
-                                    className="p-1 rounded hover:bg-muted/60 transition-colors opacity-0 group-hover/file:opacity-100 shrink-0"
-                                    aria-label="Open file location"
-                                >
-                                    <ExternalLink className="h-3 w-3 text-muted-foreground" />
-                                </button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">Open file location</TooltipContent>
-                        </Tooltip>
-                    </TooltipProvider>
-
-                    {/* Match count badge */}
-                    <Badge
-                        variant="secondary"
-                        className="text-[10px] px-2 py-0 h-5 shrink-0 tabular-nums"
-                    >
-                        {fileResult.matches.length}{" "}
-                        {fileResult.matches.length === 1 ? "match" : "matches"}
-                        {selectedInFile > 0 && (
-                            <span className="ml-1 text-blue-500 dark:text-blue-400">
-                                ({selectedInFile})
+                        <div className="truncate flex-1 text-foreground">
+                          <span className="text-muted-foreground">{before}</span>
+                          <mark
+                            className={cn(
+                              "rounded px-0.5 font-semibold",
+                              isContent && replaceQuery === ""
+                                ? "bg-destructive/20 text-destructive line-through"
+                                : "bg-amber-400/35 dark:bg-amber-500/30 text-foreground",
+                            )}
+                          >
+                            {matched}
+                          </mark>
+                          {isContent && replaceQuery !== "" && (
+                            <span className="ml-0.5 rounded px-0.5 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-semibold">
+                              {replaceQuery}
                             </span>
-                        )}
-                    </Badge>
-                </div>
-
-                {/* ── Match Rows (hidden when collapsed) ── */}
-                {!isCollapsed && (
-                    <div className="divide-y divide-border/30">
-                        {fileResult.matches.map((match, idx) =>
-                            renderMatchRow(fileResult, match, idx)
-                        )}
-                    </div>
-                )}
-            </div>
-        );
-    };
-
-    /** Render a full section (Folder / File Name / Content) */
-    const renderSection = (
-        title: string,
-        items: FileResult[],
-        totalMatches: number,
-        icon: React.ReactNode,
-        sectionKey: string
-    ) => {
-        if (items.length === 0) return null;
-
-        const sectionFileKeys = items.map((r) => `${r.path}:${sectionKey}`);
-        const allCollapsed = sectionFileKeys.every((k) => collapsedFiles.has(k));
-
-        return (
-            <div className="space-y-2 mb-6">
-                {/* Section header – sticky for scroll context */}
-                <div className="flex items-center justify-between px-1 sticky top-0 bg-slate-50/95 dark:bg-slate-900/95 backdrop-blur-sm z-10 py-1.5 rounded-lg">
-                    <div className="flex items-center gap-2">
-                        {icon}
-                        <h3 className="text-sm font-semibold text-foreground/80">{title}</h3>
-                        <Badge
-                            variant="outline"
-                            className="text-[10px] h-5 px-1.5 font-normal tabular-nums"
-                        >
-                            {items.length} {items.length === 1 ? "file" : "files"}
-                        </Badge>
-                        <Badge
-                            variant="secondary"
-                            className="text-[10px] h-5 px-1.5 tabular-nums"
-                        >
-                            {totalMatches} {totalMatches === 1 ? "match" : "matches"}
-                        </Badge>
-                    </div>
-
-                    {/* Collapse / Expand all in this section */}
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
-                        onClick={() => toggleCollapseAll(sectionFileKeys, !allCollapsed)}
-                    >
-                        {allCollapsed ? "Expand All" : "Collapse All"}
-                    </Button>
-                </div>
-
-                {/* File groups */}
-                <div className="space-y-2">
-                    {items.map((fileResult) => renderFileGroup(fileResult, sectionKey))}
-                </div>
-            </div>
-        );
-    };
-
-    /* ─────────────────────── Main Render ─────────────────────── */
-
-    return (
-        <div className="h-full flex-1 overflow-hidden" ref={scrollRef}>
-            <ScrollArea className="h-full p-4">
-                {/* Summary bar at the top of results */}
-                <div className="flex items-center gap-3 mb-4 px-3 py-2.5 bg-muted/20 rounded-lg text-xs text-muted-foreground border border-border/30">
-                    <div className="flex items-center gap-1.5">
-                        <Search className="h-3 w-3 shrink-0" />
-                        <span className="font-semibold text-foreground tabular-nums">
-                            {totalMatchCount}
-                        </span>
-                        <span>matches in</span>
-                        <span className="font-semibold text-foreground tabular-nums">
-                            {results.length}
-                        </span>
-                        <span>files</span>
-                    </div>
-
-                    {/* Per-source breakdown pills */}
-                    <div className="flex items-center gap-1.5 ml-2">
-                        {folderMatchCount > 0 && (
-                            <span className="inline-flex items-center gap-1 bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400 rounded-full px-2 py-0.5 text-[10px] font-medium">
-                                <Folder className="h-2.5 w-2.5" />
-                                {folderMatchCount}
-                            </span>
-                        )}
-                        {fileMatchCount > 0 && (
-                            <span className="inline-flex items-center gap-1 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded-full px-2 py-0.5 text-[10px] font-medium">
-                                <File className="h-2.5 w-2.5" />
-                                {fileMatchCount}
-                            </span>
-                        )}
-                        {contentMatchCount > 0 && (
-                            <span className="inline-flex items-center gap-1 bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 rounded-full px-2 py-0.5 text-[10px] font-medium">
-                                <FileText className="h-2.5 w-2.5" />
-                                {contentMatchCount}
-                            </span>
-                        )}
-                    </div>
-
-                    {/* Search duration (shown when available) */}
-                    {searchDuration != null && (
-                        <div className="flex items-center gap-1 ml-auto">
-                            <Clock className="h-3 w-3" />
-                            <span className="tabular-nums">
-                                {searchDuration < 1000
-                                    ? `${searchDuration}ms`
-                                    : `${(searchDuration / 1000).toFixed(1)}s`}
-                            </span>
+                          )}
+                          <span className="text-muted-foreground">{after}</span>
                         </div>
-                    )}
+                      </div>
+                    );
+                  })()}
                 </div>
-
-                {/* Result sections */}
-                {renderSection(
-                    "Folder Matches",
-                    folderResults,
-                    folderMatchCount,
-                    <Folder className="h-4 w-4 text-orange-500" />,
-                    "folder"
-                )}
-                {renderSection(
-                    "File Name Matches",
-                    fileResults,
-                    fileMatchCount,
-                    <File className="h-4 w-4 text-blue-500" />,
-                    "filename"
-                )}
-                {renderSection(
-                    "Content Matches",
-                    contentResults,
-                    contentMatchCount,
-                    <FileText className="h-4 w-4 text-green-500" />,
-                    "content"
-                )}
-            </ScrollArea>
+              );
+            })}
+          </div>
         </div>
-    );
+      </div>
+    </TooltipProvider>
+  );
 };

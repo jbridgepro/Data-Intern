@@ -74,6 +74,12 @@ export interface AgentConfig {
   toolGrants?: Record<string, ToolGrantDecision>;
   allowAutomations?: boolean;
   isCustom?: boolean;
+  /** Enables Manager → Specialist Bot delegation (Grok Bot pattern) */
+  canDelegate?: boolean;
+  /** Pinned reference files/folders injected into this Bot's context */
+  contextPaths?: string[];
+  /** Whether this Bot inherits & writes to Workspace/Bot Memory (default true) */
+  memoryEnabled?: boolean;
 }
 
 /**

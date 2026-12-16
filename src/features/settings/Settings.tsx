@@ -1235,12 +1235,14 @@ export const Settings = ({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="default">Default</SelectItem>
-                <SelectItem value="dark">Dark</SelectItem>
-                <SelectItem value="light">Light</SelectItem>
-                <SelectItem value="monokai">Monokai</SelectItem>
-                <SelectItem value="solarized">Solarized</SelectItem>
+                <SelectItem value="default">Default Dark</SelectItem>
+                <SelectItem value="light">GitHub Light</SelectItem>
+                <SelectItem value="solarizedLight">Solarized Light</SelectItem>
                 <SelectItem value="dracula">Dracula</SelectItem>
+                <SelectItem value="nord">Nord</SelectItem>
+                <SelectItem value="solarized">Solarized Dark</SelectItem>
+                <SelectItem value="monokai">Monokai</SelectItem>
+                <SelectItem value="oneDark">One Dark</SelectItem>
               </SelectContent>
             </Select>
           </div>

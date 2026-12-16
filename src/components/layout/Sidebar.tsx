@@ -351,6 +351,14 @@ export const Sidebar = ({
       shortcut: "u",
     },
     {
+      id: "bot-command-center",
+      label: "Bot Command Center",
+      icon: Bot,
+      category: "ai",
+      description: "Morning Brief, Persistent Missions, Multi-Bot Activity & Artifacts",
+      shortcut: "b",
+    },
+    {
       id: "quick-tools",
       label: "Quick Tools",
       icon: Zap,

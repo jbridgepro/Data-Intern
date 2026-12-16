@@ -1,164 +1,150 @@
 /**
  * File path: src/features/sql-export-wizard/utils/storage.ts
  *
- * Frontend utility for managing local storage of connections, templates, and activity.
+ * Manages SQL Wizard connection metadata, export/import presets, and activity in localStorage.
+ * Passwords are NEVER stored in localStorage — they are saved/deleted in Rust `sql_vault`.
  */
 
+import { invoke } from "@tauri-apps/api/core";
 import {
   ActivityEntry,
   DatabaseConnection,
   ExportTemplate,
   ImportTemplate,
 } from "../types";
-import { encryptPassword, decryptPassword } from "./databaseConnection";
 
 const STORAGE_KEYS = {
-  CONNECTIONS: "sql-export-wizard-connections",
-  TEMPLATES: "sql-export-wizard-templates",
-  IMPORT_TEMPLATES: "sql-export-wizard-import-templates",
-  ACTIVITY: "sql-export-wizard-activity",
+  CONNECTIONS: "sql-wizard-connections",
+  EXPORT_TEMPLATES: "sql-wizard-export-templates",
+  IMPORT_TEMPLATES: "sql-wizard-import-templates",
+  ACTIVITY: "sql-wizard-activity",
 };
 
-// Connection Storage
-export function saveConnection(connection: DatabaseConnection): void {
-  const connections = getConnections();
-  const existingIndex = connections.findIndex((c) => c.id === connection.id);
-
-  const connectionToSave = {
-    ...connection,
-    password: connection.password ? encryptPassword(connection.password) : undefined,
-  };
-
-  if (existingIndex >= 0) {
-    connections[existingIndex] = connectionToSave;
-  } else {
-    connections.push(connectionToSave);
+function safeParse<T>(raw: string | null, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
   }
-
-  localStorage.setItem(STORAGE_KEYS.CONNECTIONS, JSON.stringify(connections));
 }
 
 export function getConnections(): DatabaseConnection[] {
-  try {
-    const data = localStorage.getItem(STORAGE_KEYS.CONNECTIONS);
-    if (!data) return [];
+  const list = safeParse<DatabaseConnection[]>(
+    localStorage.getItem(STORAGE_KEYS.CONNECTIONS),
+    [],
+  );
+  return list.map((c) => ({
+    ...c,
+    password: undefined,
+  }));
+}
 
-    const connections: DatabaseConnection[] = JSON.parse(data);
-    return connections.map((conn) => ({
-      ...conn,
-      password: conn.password ? decryptPassword(conn.password) : undefined,
-      lastConnected: conn.lastConnected ? new Date(conn.lastConnected) : undefined,
-    }));
-  } catch {
-    return [];
+export function saveConnection(connection: DatabaseConnection): void {
+  const existing = getConnections();
+  const passwordToVault = connection.password;
+
+  if (passwordToVault && passwordToVault.length > 0) {
+    invoke("sql_vault_save_password", {
+      connectionId: connection.id,
+      password: passwordToVault,
+    }).catch((err) => console.error("Failed to save SQL password to vault:", err));
   }
-}
 
-export function deleteConnection(connectionId: string): void {
-  const connections = getConnections();
-  const filtered = connections.filter((c) => c.id !== connectionId);
-  localStorage.setItem(STORAGE_KEYS.CONNECTIONS, JSON.stringify(filtered));
-}
+  const sanitized: DatabaseConnection = {
+    ...connection,
+    password: undefined,
+  };
 
-export function getConnection(connectionId: string): DatabaseConnection | undefined {
-  return getConnections().find((c) => c.id === connectionId);
-}
-
-// Template Storage
-export function saveTemplate(template: ExportTemplate): void {
-  const templates = getTemplates();
-  const existingIndex = templates.findIndex((t) => t.id === template.id);
-
-  if (existingIndex >= 0) {
-    templates[existingIndex] = template;
+  const idx = existing.findIndex((c) => c.id === connection.id);
+  if (idx >= 0) {
+    existing[idx] = sanitized;
   } else {
-    templates.push(template);
+    existing.push(sanitized);
   }
+  localStorage.setItem(STORAGE_KEYS.CONNECTIONS, JSON.stringify(existing));
+}
 
-  localStorage.setItem(STORAGE_KEYS.TEMPLATES, JSON.stringify(templates));
+export function deleteConnection(id: string): void {
+  const existing = getConnections().filter((c) => c.id !== id);
+  localStorage.setItem(STORAGE_KEYS.CONNECTIONS, JSON.stringify(existing));
+  invoke("sql_vault_delete_password", { connectionId: id }).catch(() => {});
 }
 
 export function getTemplates(): ExportTemplate[] {
-  try {
-    const data = localStorage.getItem(STORAGE_KEYS.TEMPLATES);
-    if (!data) return [];
-
-    const templates: ExportTemplate[] = JSON.parse(data);
-    return templates.map((t) => ({
-      ...t,
-      createdAt: new Date(t.createdAt),
-      lastUsed: t.lastUsed ? new Date(t.lastUsed) : undefined,
-    }));
-  } catch {
-    return [];
-  }
+  return safeParse<ExportTemplate[]>(
+    localStorage.getItem(STORAGE_KEYS.EXPORT_TEMPLATES),
+    [],
+  );
 }
 
-export function deleteTemplate(templateId: string): void {
-  const templates = getTemplates();
-  const filtered = templates.filter((t) => t.id !== templateId);
-  localStorage.setItem(STORAGE_KEYS.TEMPLATES, JSON.stringify(filtered));
-}
-
-// Import Template Storage
-export function saveImportTemplate(template: ImportTemplate): void {
-  const templates = getImportTemplates();
-  const existingIndex = templates.findIndex((t) => t.id === template.id);
-
-  if (existingIndex >= 0) {
-    templates[existingIndex] = template;
+export function saveTemplate(template: ExportTemplate): void {
+  const existing = getTemplates();
+  const idx = existing.findIndex((t) => t.id === template.id);
+  if (idx >= 0) {
+    existing[idx] = template;
   } else {
-    templates.push(template);
+    existing.push(template);
   }
+  localStorage.setItem(STORAGE_KEYS.EXPORT_TEMPLATES, JSON.stringify(existing));
+}
 
-  localStorage.setItem(STORAGE_KEYS.IMPORT_TEMPLATES, JSON.stringify(templates));
+export function deleteTemplate(id: string): void {
+  const existing = getTemplates().filter((t) => t.id !== id);
+  localStorage.setItem(STORAGE_KEYS.EXPORT_TEMPLATES, JSON.stringify(existing));
 }
 
 export function getImportTemplates(): ImportTemplate[] {
-  try {
-    const data = localStorage.getItem(STORAGE_KEYS.IMPORT_TEMPLATES);
-    if (!data) return [];
+  return safeParse<ImportTemplate[]>(
+    localStorage.getItem(STORAGE_KEYS.IMPORT_TEMPLATES),
+    [],
+  );
+}
 
-    const templates: ImportTemplate[] = JSON.parse(data);
-    return templates.map((t) => ({
-      ...t,
-      createdAt: new Date(t.createdAt),
-      lastUsed: t.lastUsed ? new Date(t.lastUsed) : undefined,
-    }));
-  } catch {
-    return [];
+export function saveImportTemplate(template: ImportTemplate): void {
+  const existing = getImportTemplates();
+  const idx = existing.findIndex((t) => t.id === template.id);
+  if (idx >= 0) {
+    existing[idx] = template;
+  } else {
+    existing.push(template);
   }
+  localStorage.setItem(STORAGE_KEYS.IMPORT_TEMPLATES, JSON.stringify(existing));
 }
 
-export function deleteImportTemplate(templateId: string): void {
-  const templates = getImportTemplates();
-  const filtered = templates.filter((t) => t.id !== templateId);
-  localStorage.setItem(STORAGE_KEYS.IMPORT_TEMPLATES, JSON.stringify(filtered));
+export function deleteImportTemplate(id: string): void {
+  const existing = getImportTemplates().filter((t) => t.id !== id);
+  localStorage.setItem(STORAGE_KEYS.IMPORT_TEMPLATES, JSON.stringify(existing));
 }
 
-// Activity Timeline Storage
 export function getActivityEntries(): ActivityEntry[] {
-  try {
-    const data = localStorage.getItem(STORAGE_KEYS.ACTIVITY);
-    if (!data) return [];
-
-    const entries: ActivityEntry[] = JSON.parse(data);
-    return entries
-      .filter((entry) => entry && entry.timestamp)
-      .sort(
-        (a, b) =>
-          new Date(b.timestamp).getTime() -
-          new Date(a.timestamp).getTime(),
-      );
-  } catch {
-    return [];
-  }
+  return safeParse<ActivityEntry[]>(
+    localStorage.getItem(STORAGE_KEYS.ACTIVITY),
+    [],
+  );
 }
 
-export function addActivityEntry(entry: ActivityEntry): void {
-  const entries = getActivityEntries();
-  const updated = [entry, ...entries].slice(0, 30);
+export function addActivityEntry(
+  entry: Omit<ActivityEntry, "id" | "timestamp"> & {
+    id?: string;
+    timestamp?: string;
+  },
+): ActivityEntry {
+  const next: ActivityEntry = {
+    type: entry.type,
+    title: entry.title,
+    detail: entry.detail,
+    status: entry.status,
+    id:
+      entry.id ||
+      (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
+    timestamp: entry.timestamp || new Date().toISOString(),
+  };
+  const updated = [next, ...getActivityEntries()].slice(0, 50);
   localStorage.setItem(STORAGE_KEYS.ACTIVITY, JSON.stringify(updated));
+  return next;
 }
 
 export function clearActivityEntries(): void {

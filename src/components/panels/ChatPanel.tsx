@@ -13,6 +13,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { ChatInput } from "@/features/ai-assistant/components/ChatInput";
 import { ChatMessage } from "@/features/ai-assistant/components/ChatMessage";
+import { ApprovalCard } from "@/features/ai-assistant/components/ApprovalCard";
 import { useChatContext } from "@/features/chat/contexts/ChatContext";
 
 interface ChatPanelProps {
@@ -27,7 +28,7 @@ interface ChatPanelProps {
 }
 
 export const ChatPanel = ({ isVisible, onClose, isMinimized, onToggleMinimize }: ChatPanelProps) => {
-  const { activeSession, sendMessage, setInputValue, clearHistory, settings, updateSettings, setDirectory, deleteMessage, activeAgentId } = useChatContext();
+  const { activeSession, sendMessage, setInputValue, clearHistory, settings, updateSettings, setDirectory, deleteMessage, activeAgentId, pendingApproval, resolveApproval } = useChatContext();
   
   // Use state from context
   const messages = activeSession?.messages || [];
@@ -107,6 +108,9 @@ export const ChatPanel = ({ isVisible, onClose, isMinimized, onToggleMinimize }:
               onDelete={() => activeAgentId && deleteMessage(activeAgentId, message.id)}
             />
           ))}
+          {pendingApproval && (
+            <ApprovalCard request={pendingApproval} onDecide={resolveApproval} />
+          )}
           {isProcessing && (
              <div className="flex justify-start">
                 <div className="bg-slate-200 dark:bg-slate-800 rounded-lg p-3">

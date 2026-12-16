@@ -75,13 +75,14 @@ pub async fn ai_complete(req: AiCompleteRequest) -> Result<AiCompleteResponse, S
 
     let model = req
         .model
+        .as_deref()
         .filter(|m| !m.trim().is_empty())
-        .unwrap_or_else(|| record.default_model.clone());
+        .unwrap_or(&record.default_model);
 
     if record.provider == "anthropic" {
-        call_anthropic(&record, &model, &req).await
+        call_anthropic(&record, model, &req).await
     } else {
-        call_openai_compatible(&record, &model, &req).await
+        call_openai_compatible(&record, model, &req).await
     }
 }
 

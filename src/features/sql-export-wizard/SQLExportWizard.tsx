@@ -671,7 +671,11 @@ export function SQLExportWizard() {
             </span>
             <Badge
               variant="secondary"
-              className="bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200 text-[10px]"
+              className={
+                activeConnection
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px]"
+                  : "bg-muted text-muted-foreground text-[10px]"
+              }
             >
               {activeConnection ? "Connected" : "Not connected"}
             </Badge>

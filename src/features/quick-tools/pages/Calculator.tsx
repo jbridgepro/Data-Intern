@@ -73,9 +73,13 @@ const MODES: ModeConfig[] = [
 const StandardCalculator = () => {
   const [input, setInput] = useState('0');
   const [tokens, setTokens] = useState<string[]>([]);
+  const [awaitingOperand, setAwaitingOperand] = useState(false);
   const [lastExpression, setLastExpression] = useState('');
   const [justEvaluated, setJustEvaluated] = useState(false);
-  const [history, setHistory] = useState<Array<{ expression: string; result: string; time: number }>>([]);
+  const [history, setHistory] = useLocalStorageState<Array<{ expression: string; result: string; time: number }>>(
+    'calc-standard-history',
+    [],
+  );
   const [copyStatus, setCopyStatus] = useState('');
 
   const isOperator = (val: string) => ['+', '-', '*', '/'].includes(val);
@@ -173,10 +177,12 @@ const StandardCalculator = () => {
 
   const handleDigit = (digit: string) => {
     if (input === 'Error') {
-      commitNumber(digit);
+      setAwaitingOperand(false);
+      commitNumber(digit === '.' ? '0.' : digit);
       return;
     }
-    if (justEvaluated) {
+    if (justEvaluated || awaitingOperand) {
+      setAwaitingOperand(false);
       commitNumber(digit === '.' ? '0.' : digit);
       return;
     }
@@ -191,20 +197,20 @@ const StandardCalculator = () => {
   const handleOperator = (op: string) => {
     if (input === 'Error') return;
     const updatedTokens = [...tokens];
-    if (updatedTokens.length > 0 && isOperator(updatedTokens[updatedTokens.length - 1])) {
+    if (awaitingOperand && updatedTokens.length > 0 && isOperator(updatedTokens[updatedTokens.length - 1])) {
       updatedTokens[updatedTokens.length - 1] = op;
     } else {
       updatedTokens.push(input, op);
     }
     setTokens(updatedTokens);
-    setInput('0');
+    setAwaitingOperand(true);
     setJustEvaluated(false);
   };
 
   const handleEquals = () => {
     if (input === 'Error') return;
     const expressionTokens = [...tokens];
-    if (input !== '') expressionTokens.push(input);
+    if (!awaitingOperand && input !== '') expressionTokens.push(input);
     if (expressionTokens.length === 0) return;
     if (isOperator(expressionTokens[expressionTokens.length - 1])) {
       expressionTokens.pop();
@@ -214,12 +220,14 @@ const StandardCalculator = () => {
       const formatted = formatNumber(result);
       setInput(formatted);
       setTokens([]);
+      setAwaitingOperand(false);
       setLastExpression(expressionTokens.join(' '));
       pushHistory(expressionTokens.join(' '), formatted);
       setJustEvaluated(true);
     } catch {
       setInput('Error');
       setTokens([]);
+      setAwaitingOperand(false);
       setJustEvaluated(true);
     }
   };
@@ -227,6 +235,7 @@ const StandardCalculator = () => {
   const handleClear = () => {
     setInput('0');
     setTokens([]);
+    setAwaitingOperand(false);
     setLastExpression('');
     setJustEvaluated(false);
   };
@@ -258,6 +267,18 @@ const StandardCalculator = () => {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
       const { key } = event;
       if (key >= '0' && key <= '9') {
         event.preventDefault();
@@ -297,7 +318,7 @@ const StandardCalculator = () => {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [input, tokens, justEvaluated]);
+  }, [input, tokens, justEvaluated, awaitingOperand]);
 
   useEffect(() => {
     if (!copyStatus) return;
@@ -474,15 +495,15 @@ const InsuranceCalculator = () => {
       <div className="grid gap-4">
         <div>
           <label className="block text-sm font-medium mb-1">Incurred Losses (USD)</label>
-          <input type="number" className="w-full p-2 border rounded" value={incurredLosses} onChange={e => setIncurredLosses(Number(e.target.value))} />
+          <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={incurredLosses} onChange={e => setIncurredLosses(Number(e.target.value))} />
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">Loss Adjustment Expenses (USD)</label>
-          <input type="number" className="w-full p-2 border rounded" value={adjustmentExpenses} onChange={e => setAdjustmentExpenses(Number(e.target.value))} />
+          <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={adjustmentExpenses} onChange={e => setAdjustmentExpenses(Number(e.target.value))} />
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">Earned Premium (USD)</label>
-          <input type="number" className="w-full p-2 border rounded" value={earnedPremium} onChange={e => setEarnedPremium(Number(e.target.value))} />
+          <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={earnedPremium} onChange={e => setEarnedPremium(Number(e.target.value))} />
         </div>
         <div className="flex items-center justify-between">
           <label className="inline-flex items-center gap-2 text-xs text-slate-500">
@@ -573,15 +594,15 @@ const EngineeringCalculator = () => {
         <div className="grid grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Voltage (V)</label>
-            <input type="number" className="w-full p-2 border rounded" placeholder="Volts" value={voltage} onChange={e => setVoltage(e.target.value)} />
+            <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" placeholder="Volts" value={voltage} onChange={e => setVoltage(e.target.value)} />
           </div>
           <div>
             <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Current (A)</label>
-            <input type="number" className="w-full p-2 border rounded" placeholder="Amps" value={current} onChange={e => setCurrent(e.target.value)} />
+            <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" placeholder="Amps" value={current} onChange={e => setCurrent(e.target.value)} />
           </div>
           <div>
             <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Resistance (Ohm)</label>
-            <input type="number" className="w-full p-2 border rounded" placeholder="Ohms" value={resistance} onChange={e => setResistance(e.target.value)} />
+            <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" placeholder="Ohms" value={resistance} onChange={e => setResistance(e.target.value)} />
           </div>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -651,16 +672,16 @@ const FinanceCalculator = () => {
       <div className="grid gap-4">
         <div>
           <label className="block text-sm font-medium mb-1">Loan Amount (USD)</label>
-          <input type="number" className="w-full p-2 border rounded" value={principal} onChange={e => setPrincipal(Number(e.target.value))} />
+          <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={principal} onChange={e => setPrincipal(Number(e.target.value))} />
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium mb-1">Interest Rate (APR %)</label>
-            <input type="number" step="0.1" className="w-full p-2 border rounded" value={rate} onChange={e => setRate(Number(e.target.value))} />
+            <input type="number" step="0.1" className="w-full p-2 border border-input rounded bg-background text-foreground" value={rate} onChange={e => setRate(Number(e.target.value))} />
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Term (Years)</label>
-            <input type="number" className="w-full p-2 border rounded" value={years} onChange={e => setYears(Number(e.target.value))} />
+            <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={years} onChange={e => setYears(Number(e.target.value))} />
           </div>
         </div>
         <div className="flex items-center justify-between">
@@ -760,11 +781,11 @@ const ScienceCalculator = () => {
         <div className="flex gap-4 items-end">
              <div className="flex-1">
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Weight (kg)</label>
-                <input type="number" className="w-full p-2 border rounded" value={weight} onChange={e => setWeight(Number(e.target.value))} />
+                <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={weight} onChange={e => setWeight(Number(e.target.value))} />
             </div>
              <div className="flex-1">
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Dosage (mg per kg)</label>
-                <input type="number" className="w-full p-2 border rounded" value={dosage} onChange={e => setDosage(Number(e.target.value))} />
+                <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={dosage} onChange={e => setDosage(Number(e.target.value))} />
             </div>
             <button onClick={calculateDosage} className="bg-teal-600 text-white px-4 py-2 rounded hover:bg-teal-700 h-[42px]">Calc</button>
         </div>
@@ -782,10 +803,10 @@ const ScienceCalculator = () => {
         <h3 className="text-lg font-semibold flex items-center gap-2 mb-4"><FlaskConical className="h-5 w-5" /> Dilution (C1V1 = C2V2)</h3>
         <p className="text-sm text-slate-500 mb-4">Leave one field empty to calculate it.</p>
         <div className="grid grid-cols-2 gap-4">
-             <div><label className="text-xs">C1 (Initial concentration)</label><input type="number" className="w-full p-2 border rounded" value={c1 || ''} onChange={e => setC1(Number(e.target.value))} /></div>
-             <div><label className="text-xs">V1 (Initial volume)</label><input type="number" className="w-full p-2 border rounded" value={v1 || ''} onChange={e => setV1(Number(e.target.value))} /></div>
-             <div><label className="text-xs">C2 (Final concentration)</label><input type="number" className="w-full p-2 border rounded" value={c2 || ''} onChange={e => setC2(Number(e.target.value))} /></div>
-             <div><label className="text-xs">V2 (Final volume)</label><input type="number" className="w-full p-2 border rounded" value={v2 || ''} onChange={e => setV2(Number(e.target.value))} /></div>
+             <div><label className="text-xs">C1 (Initial concentration)</label><input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={c1 || ''} onChange={e => setC1(Number(e.target.value))} /></div>
+             <div><label className="text-xs">V1 (Initial volume)</label><input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={v1 || ''} onChange={e => setV1(Number(e.target.value))} /></div>
+             <div><label className="text-xs">C2 (Final concentration)</label><input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={c2 || ''} onChange={e => setC2(Number(e.target.value))} /></div>
+             <div><label className="text-xs">V2 (Final volume)</label><input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={v2 || ''} onChange={e => setV2(Number(e.target.value))} /></div>
         </div>
          <div className="mt-4 flex items-center justify-between">
           <label className="inline-flex items-center gap-2 text-xs text-slate-500">
@@ -871,12 +892,12 @@ const TradesCalculator = () => {
         <div className="space-y-8">
             <div>
                  <h3 className="text-lg font-semibold flex items-center gap-2 mb-4"><Ruler className="h-5 w-5" /> Right Triangle (a² + b² = c²)</h3>
-                 <div className="flex gap-2 items-center">
-                    <input placeholder="a (ft)" type="number" className="w-24 p-2 border rounded" value={sideA || ''} onChange={e => setSideA(Number(e.target.value))} />
+                 <div className="flex gap-2 items-center flex-wrap">
+                    <input aria-label="Side a" placeholder="a (ft)" type="number" className="w-24 p-2 border border-input rounded bg-background text-foreground" value={sideA || ''} onChange={e => setSideA(Number(e.target.value))} />
                     <span>² +</span>
-                    <input placeholder="b (ft)" type="number" className="w-24 p-2 border rounded" value={sideB || ''} onChange={e => setSideB(Number(e.target.value))} />
+                    <input aria-label="Side b" placeholder="b (ft)" type="number" className="w-24 p-2 border border-input rounded bg-background text-foreground" value={sideB || ''} onChange={e => setSideB(Number(e.target.value))} />
                     <span>² =</span>
-                    <input placeholder="c (ft)" type="number" className="w-24 p-2 border rounded bg-slate-50" value={sideC ? sideC.toFixed(2) : ''} onChange={e => setSideC(Number(e.target.value))} />
+                    <input aria-label="Side c" placeholder="c (ft)" type="number" className="w-24 p-2 border border-input rounded bg-background text-foreground" value={sideC || ''} onChange={e => setSideC(Number(e.target.value))} />
                     <span>²</span>
                  </div>
                  <div className="mt-2 flex items-center gap-3">
@@ -894,7 +915,7 @@ const TradesCalculator = () => {
                  <div className="flex gap-4">
                      <div>
                         <label className="block text-xs font-bold uppercase text-slate-500">Square Footage (sq ft)</label>
-                        <input type="number" className="w-full p-2 border rounded" value={sqFootage || ''} onChange={e => setSqFootage(Number(e.target.value))} />
+                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={sqFootage || ''} onChange={e => setSqFootage(Number(e.target.value))} />
                      </div>
                      <div className="flex items-end">
                         <button onClick={calcBtu} className="bg-sky-600 text-white px-4 py-2 rounded h-[42px]">Estimate BTU</button>
@@ -987,19 +1008,19 @@ const PropertyAssessmentCalculator = () => {
                 <div className="grid grid-cols-2 gap-4 mb-4">
                     <div>
                         <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Market Value (USD)</label>
-                        <input type="number" className="w-full p-2 border rounded" value={marketValue} onChange={e => setMarketValue(Number(e.target.value))} />
+                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={marketValue} onChange={e => setMarketValue(Number(e.target.value))} />
                     </div>
                     <div>
                         <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Assessment Ratio (%)</label>
-                        <input type="number" className="w-full p-2 border rounded" value={assessmentRatio} onChange={e => setAssessmentRatio(Number(e.target.value))} />
+                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={assessmentRatio} onChange={e => setAssessmentRatio(Number(e.target.value))} />
                     </div>
                     <div>
                         <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Exemptions (USD)</label>
-                        <input type="number" className="w-full p-2 border rounded" value={exemption} onChange={e => setExemption(Number(e.target.value))} />
+                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={exemption} onChange={e => setExemption(Number(e.target.value))} />
                     </div>
                     <div>
                         <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Millage Rate (per $1,000)</label>
-                        <input type="number" className="w-full p-2 border rounded" value={millageRate} onChange={e => setMillageRate(Number(e.target.value))} />
+                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={millageRate} onChange={e => setMillageRate(Number(e.target.value))} />
                     </div>
                 </div>
                 <div className="flex items-center justify-between mb-4">
@@ -1029,11 +1050,11 @@ const PropertyAssessmentCalculator = () => {
                  <div className="grid grid-cols-2 gap-4 mb-4">
                      <div>
                         <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Net Operating Income (USD/yr)</label>
-                        <input type="number" className="w-full p-2 border rounded" value={noi} onChange={e => setNoi(Number(e.target.value))} />
+                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={noi} onChange={e => setNoi(Number(e.target.value))} />
                      </div>
                      <div>
                         <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Property Value (USD)</label>
-                        <input type="number" className="w-full p-2 border rounded" value={propertyValue} onChange={e => setPropertyValue(Number(e.target.value))} />
+                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={propertyValue} onChange={e => setPropertyValue(Number(e.target.value))} />
                      </div>
                  </div>
                  <div className="flex items-center justify-between">

@@ -340,6 +340,9 @@ export const AudioTranscriptionProvider: React.FC<{
     }
   }, [options.serviceUrl]);
 
+  const isRecordingRef = useRef(false);
+  isRecordingRef.current = isRecording;
+
   const updateAudioLevel = useCallback(() => {
     if (analyserRef.current) {
       const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
@@ -347,10 +350,10 @@ export const AudioTranscriptionProvider: React.FC<{
       const average = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
       setAudioLevel(average / 255);
     }
-    if (isRecording) {
+    if (isRecordingRef.current) {
       animationFrameRef.current = requestAnimationFrame(updateAudioLevel);
     }
-  }, [isRecording]);
+  }, []);
 
   /**
    * Shared transcription logic: invoke backend with streaming and update job state.
@@ -685,6 +688,7 @@ export const AudioTranscriptionProvider: React.FC<{
         await transcribeBlob(audioBlob, newJob.id, newJob.name);
       };
 
+      isRecordingRef.current = true;
       setIsRecording(true);
       mediaRecorder.start(1000); // Collect data every second
       updateAudioLevel();
@@ -758,14 +762,19 @@ export const AudioTranscriptionProvider: React.FC<{
           });
           base64 = await convertBlobToWavBase64(blob);
         } else {
-          // Groq: send original format for best API compatibility
-          const arrayBuffer = await file.arrayBuffer();
-          base64 = btoa(
-            new Uint8Array(arrayBuffer).reduce(
-              (data, byte) => data + String.fromCharCode(byte),
-              "",
-            ),
-          );
+          // Groq: chunked base64 encoding avoids O(N^2) string concat freezes on large files
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const chunks: string[] = [];
+          const CHUNK_SIZE = 0x8000;
+          for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+            chunks.push(
+              String.fromCharCode.apply(
+                null,
+                Array.from(bytes.subarray(i, i + CHUNK_SIZE)),
+              ),
+            );
+          }
+          base64 = btoa(chunks.join(""));
         }
 
         await runTranscribe(jobId, file.name, base64, fileExtension);

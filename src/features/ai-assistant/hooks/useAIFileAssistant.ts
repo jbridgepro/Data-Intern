@@ -12,6 +12,7 @@ import { findDuplicateFiles } from '../utils/duplicateDetection';
 import { generateRenameOperation } from '../utils/renameIntelligence';
 import { executeFileOperation } from '../utils/fileOperations';
 import { initializeAIClient, processCommandWithAI, suggestOrganizationStrategy } from '../utils/aiService';
+import { aiConnectionService } from '../../ai-connections/aiConnectionService';
 import type {
   AISettings,
   FileOperation,
@@ -91,15 +92,39 @@ export const useAIFileAssistant = (currentDirectory: string) => {
     return DEFAULT_SETTINGS;
   });
 
-  // Initialize AI client when settings change
+  // Initialize AI client & BYOAI vault when settings change
   useEffect(() => {
     initializeAIClient(settings);
-  }, [settings.provider, settings.apiKey, settings.ollamaBaseUrl, settings.ollamaModel]);
+    void aiConnectionService.initialize(settings);
+  }, [settings.provider, settings.apiKey, settings.ollamaBaseUrl, settings.ollamaModel, settings.openRouter]);
+
+  // Live-sync whenever Settings page updates `ai-assistant-settings`
+  useEffect(() => {
+    const handleSettingsChanged = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (detail && typeof detail === 'object') {
+        const migrated = migrateSettings(detail);
+        setSettings(migrated);
+        initializeAIClient(migrated);
+      } else {
+        const fresh = loadSavedAISettings();
+        setSettings(fresh);
+        initializeAIClient(fresh);
+      }
+    };
+    window.addEventListener('filepro:ai-settings-changed', handleSettingsChanged);
+    window.addEventListener('storage', handleSettingsChanged);
+    return () => {
+      window.removeEventListener('filepro:ai-settings-changed', handleSettingsChanged);
+      window.removeEventListener('storage', handleSettingsChanged);
+    };
+  }, []);
 
   const updateSettings = useCallback((updates: Partial<AISettings>) => {
     setSettings((prev) => {
       const updated = { ...prev, ...updates };
       localStorage.setItem('ai-assistant-settings', JSON.stringify(updated));
+      window.dispatchEvent(new CustomEvent('filepro:ai-settings-changed', { detail: updated }));
 
       // Reinitialize AI client if relevant settings changed
       if (

@@ -8,6 +8,9 @@ export interface SearchOptions {
     includePattern: string;
     excludePattern: string;
     target: 'content' | 'filename' | 'folder' | 'all';
+    respectGitignore?: boolean;
+    includeHidden?: boolean;
+    preserveCase?: boolean;
 }
 
 export interface Match {

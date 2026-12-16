@@ -519,6 +519,9 @@ class AgentService {
       enabled: true,
       allowAutomations: input.allowAutomations ?? true,
       isCustom: true,
+      canDelegate: input.canDelegate ?? false,
+      contextPaths: input.contextPaths ?? [],
+      memoryEnabled: input.memoryEnabled ?? true,
       aiConnectionId: input.aiConnectionId,
       model: input.model,
       thinkingEffort: input.thinkingEffort ?? 'medium',
@@ -577,6 +580,7 @@ class AgentService {
       bot,
       prompt,
       currentDirectory,
+      availableBots: this.getAgents(),
       onApprovalNeeded,
       onGrantUpdated: (toolName, decision) => this.updateBotGrant(id, toolName, decision),
     });

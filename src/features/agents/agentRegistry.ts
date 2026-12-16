@@ -102,6 +102,22 @@ export const DEFAULT_AGENTS: Omit<AgentConfig, 'id'>[] = [
       mode: 'assistant',
     },
   },
+  {
+    type: 'task-agent',
+    name: 'Workspace Coordinator',
+    description: 'Manager Bot that delegates tasks across specialist Bots, manages automations, and publishes structured artifacts',
+    enabled: true,
+    autoStart: false,
+    canDelegate: true,
+    allowAutomations: true,
+    memoryEnabled: true,
+    thinkingEffort: 'medium',
+    standingInstructions:
+      'Break complex requests into specialist subtasks using list_bots and delegate_to_bot when helpful. Save durable user preferences via save_memory and publish reports or plans via publish_artifact.',
+    params: {
+      role: 'coordinator',
+    },
+  },
 ];
 
 /**

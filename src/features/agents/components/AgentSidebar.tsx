@@ -48,6 +48,8 @@ import {
 import { AgentDeleteDialog } from "./AgentDeleteDialog";
 import { ApprovalInbox } from "./ApprovalInbox";
 import { useApprovals } from "../hooks/useApprovals";
+import { BotProfileDialog } from "./BotProfileDialog";
+import { agentService } from "../services/agentService";
 
 interface AgentSidebarProps {
   /** Whether the sidebar is open */
@@ -85,7 +87,7 @@ export const AgentSidebar = ({
     updateAgent,
   } = useAgentManager();
 
-  const { selectAgent, createAndSelectAgent, selectedAgentId, deleteAgent } = useAgentSelection();
+  const { selectAgent, selectedAgentId, deleteAgent } = useAgentSelection();
   const { pendingCount, needsYou } = useApprovals();
 
   const handleSelectAgent = (agentId: string) => {
@@ -94,9 +96,10 @@ export const AgentSidebar = ({
   };
 
   const handleCreateAgent = async () => {
-    await createAndSelectAgent("New Task Agent");
-    window.dispatchEvent(new CustomEvent('filepro:navigate', { detail: { tab: 'ai-assistant' } }));
+    setShowNewBotDialog(true);
   };
+
+  const [showNewBotDialog, setShowNewBotDialog] = useState(false);
 
   const [expandedAgents, setExpandedAgents] = useState<Set<string>>(new Set());
   const [activeTab, setActiveTab] = useState<Tab>('agents');
@@ -681,6 +684,16 @@ export const AgentSidebar = ({
           }}
         />
       )}
+      {/* Create New Bot Dialog */}
+      <BotProfileDialog
+        open={showNewBotDialog}
+        onClose={() => setShowNewBotDialog(false)}
+        onSave={(data) => {
+          const created = agentService.createCustomBot(data);
+          selectAgent(created.id);
+          window.dispatchEvent(new CustomEvent('filepro:navigate', { detail: { tab: 'bot-command-center' } }));
+        }}
+      />
     </>
   );
 };

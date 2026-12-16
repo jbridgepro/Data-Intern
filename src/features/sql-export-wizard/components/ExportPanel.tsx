@@ -39,6 +39,9 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { PresetDialog } from "./PresetDialog";
 import { PresetManager } from "./PresetManager";
+import { invoke } from "@tauri-apps/api/core";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { buildConnectionParams } from "../utils/databaseConnection";
 import {
   getTemplates,
   saveTemplate,
@@ -216,40 +219,100 @@ export function ExportPanel({
     },
   ];
 
-  const handleExport = () => {
-    // In production, this would call a backend API to execute the export
-    console.log("Exporting...", {
-      connection,
-      selectedDatabase,
-      selectedTable,
-      exportFormat,
-      useCustomQuery,
-      customQuery,
-      outputFolder,
-      fileName,
-    });
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
 
-    const tableLabel = selectedTable?.name || "Custom selection";
-    const detailParts = [
-      exportFormat.toUpperCase(),
-      selectedDatabase || "Database",
-      tableLabel,
-      fileName || "Unnamed file",
-    ];
-    addActivityEntry({
-      id: `export-${Date.now()}-${Math.random().toString(16).slice(2)}`,
-      type: "export",
-      title: `Exported ${tableLabel}`,
-      detail: detailParts.filter(Boolean).join(" • "),
-      timestamp: new Date().toISOString(),
-      status: "success",
-    });
-    onActivityLogged?.();
+  const handleBrowseOutputFolder = async () => {
+    try {
+      const dir = await openDialog({ directory: true, multiple: false });
+      if (dir && typeof dir === "string") {
+        setOutputFolder(dir);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleExport = async () => {
+    if (!connection) return;
+    const sqlToRun = useCustomQuery
+      ? customQuery.trim()
+      : selectedTable
+        ? `SELECT * FROM ${selectedTable.name}`
+        : "";
+    if (!sqlToRun) {
+      setExportFeedback({
+        ok: false,
+        message: "Select a table from the explorer or enter a custom SQL query.",
+      });
+      return;
+    }
+    if (!outputFolder.trim()) {
+      setExportFeedback({
+        ok: false,
+        message: "Select a destination folder first.",
+      });
+      return;
+    }
+
+    const supportedFormat = ["csv", "json", "sql"].includes(exportFormat)
+      ? exportFormat
+      : "csv";
+    const ext = supportedFormat;
+    const baseName = (fileName.trim() || selectedTable?.name || "export").replace(
+      /\.(csv|json|sql|xlsx|xml|parquet)$/i,
+      "",
+    );
+    const sep = outputFolder.includes("\\") ? "\\" : "/";
+    const outputPath = `${outputFolder.replace(/[/\\]+$/, "")}${sep}${baseName}.${ext}`;
+
+    setIsExporting(true);
+    setExportFeedback(null);
+    try {
+      const res = await invoke<{
+        rowsExported: number;
+        outputPath: string;
+        durationMs: number;
+      }>("export_sql_data", {
+        params: buildConnectionParams(connection, selectedDatabase || undefined),
+        sql: sqlToRun,
+        outputPath,
+        format: supportedFormat,
+        delimiter: ",",
+        includeHeaders: true,
+        tableName: selectedTable?.name || null,
+      });
+
+      const msg = `Exported ${res.rowsExported.toLocaleString()} rows to ${res.outputPath} (${res.durationMs}ms)`;
+      setExportFeedback({ ok: true, message: msg });
+
+      addActivityEntry({
+        type: "export",
+        title: `Exported ${selectedTable?.name || "Custom query"}`,
+        detail: `${supportedFormat.toUpperCase()} • ${res.rowsExported.toLocaleString()} rows • ${baseName}.${ext}`,
+        status: "success",
+      });
+      onActivityLogged?.();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setExportFeedback({ ok: false, message: msg });
+      addActivityEntry({
+        type: "export",
+        title: `Export failed (${selectedTable?.name || "Query"})`,
+        detail: msg,
+        status: "error",
+      });
+      onActivityLogged?.();
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handlePreview = () => {
-    // In production, this would preview the first 100 rows
-    console.log("Previewing export...");
+    handleBrowseOutputFolder();
   };
 
   if (!connection) {
