@@ -227,7 +227,7 @@ export const Sidebar = ({
   const hasRunningAgents = runningAgents.length > 0;
 
   // Search state
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchText, setSearchQuery] = useState("");
 
   // Persist expanded sections to localStorage (includes "favorites" key)
   const [expandedSectionsArray, setExpandedSectionsArray] = usePersistentState<string[]>(
@@ -261,6 +261,9 @@ export const Sidebar = ({
 
   // Effective expanded state: If not minimized OR if currently hovered (while minimized)
   const isExpanded = !isMinimized || isHovered;
+
+  // The icon rail has no search box, so the typed text only filters while expanded
+  const searchQuery = isExpanded ? searchText : "";
 
   // Get modifier key symbol for display (platform-aware) - memoized
   const modifierSymbol = useMemo(() => {
@@ -340,7 +343,6 @@ export const Sidebar = ({
       icon: Wand2,
       category: "ai",
       description: "AI-powered media curation and scoring",
-      shortcut: "c",
     },
     {
       id: "automations",
@@ -348,7 +350,6 @@ export const Sidebar = ({
       icon: Workflow,
       category: "ai",
       description: "Jobs that run by themselves, made by you or the AI",
-      shortcut: "u",
     },
     {
       id: "bot-command-center",
@@ -356,7 +357,6 @@ export const Sidebar = ({
       icon: Bot,
       category: "ai",
       description: "Morning Brief, Persistent Missions, Multi-Bot Activity & Artifacts",
-      shortcut: "b",
     },
     {
       id: "quick-tools",
@@ -364,7 +364,6 @@ export const Sidebar = ({
       icon: Zap,
       category: "tools",
       description: "Productivity utilities",
-      shortcut: "t",
     },
     {
       id: "panel-config",
@@ -494,7 +493,8 @@ export const Sidebar = ({
         return;
       }
 
-      if (!searchQuery && document.activeElement !== searchInputRef.current) {
+      // Digits only: letters would take over copy, bold and browser shortcuts
+      if (document.activeElement !== searchInputRef.current) {
         const numberKey = e.key;
         const item = navItems.find((item) => item.shortcut === numberKey);
         if (item && modKey && !e.shiftKey && !e.altKey) {
@@ -506,7 +506,7 @@ export const Sidebar = ({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [searchQuery, setActiveTab, isExpanded, onToggleMinimize]);
+  }, [setActiveTab, isExpanded, onToggleMinimize]);
 
   // Get recent items (excluding current active tab)
   const recentNavItems = useMemo(() => {
@@ -710,10 +710,6 @@ export const Sidebar = ({
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => {
           setIsHovered(false);
-          setSearchQuery("");
-          if (document.activeElement === searchInputRef.current) {
-            searchInputRef.current?.blur();
-          }
         }}
       >
         {/* Header Section */}
