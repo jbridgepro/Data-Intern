@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { useToast, useToasts, type ToastItem } from "./use-toast";
 
 const AUTO_DISMISS_MS = 5000;
+const AUTO_DISMISS_WITH_ACTION_MS = 10000;
 
 const ICONS = {
   default: { Icon: Info, color: "text-blue-600 dark:text-blue-400" },
@@ -25,13 +26,17 @@ const ToastCard = ({ item }: { item: ToastItem }) => {
   const [focused, setFocused] = useState(false);
   const paused = hovered || focused;
   const isError = item.variant === "destructive";
+  const hasAction = !!item.action;
   const { Icon, color } = ICONS[item.variant ?? "default"];
 
   useEffect(() => {
     if (isError || paused) return;
-    const timer = setTimeout(() => dismiss(item.id), AUTO_DISMISS_MS);
+    const timer = setTimeout(
+      () => dismiss(item.id),
+      hasAction ? AUTO_DISMISS_WITH_ACTION_MS : AUTO_DISMISS_MS,
+    );
     return () => clearTimeout(timer);
-  }, [isError, paused, item.id, dismiss]);
+  }, [isError, hasAction, paused, item.id, dismiss]);
 
   const offset = reduceMotion ? 0 : 16;
 
@@ -60,6 +65,18 @@ const ToastCard = ({ item }: { item: ToastItem }) => {
           </p>
         )}
       </div>
+      {item.action && (
+        <button
+          type="button"
+          onClick={() => {
+            item.action?.onClick();
+            dismiss(item.id);
+          }}
+          className="h-7 shrink-0 rounded-md border px-2.5 text-sm font-medium hover:bg-accent focus-visible:outline-2 focus-visible:outline-current pointer-coarse:h-11"
+        >
+          {item.action.label}
+        </button>
+      )}
       <button
         type="button"
         onClick={() => dismiss(item.id)}
@@ -102,6 +119,7 @@ export const Toaster = () => {
       />
       <ul
         aria-label="Notifications"
+        data-toaster
         className="pointer-events-none fixed bottom-4 right-4 z-[10000] flex w-[360px] max-w-[calc(100vw-2rem)] flex-col gap-2"
       >
         <AnimatePresence initial={false}>

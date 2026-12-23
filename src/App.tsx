@@ -47,6 +47,7 @@ import {
 } from "./lib/themePreferences";
 import { UpdateChecker } from "./components/common/UpdateChecker";
 import { Toaster } from "@/components/ui/toaster";
+import { ConfirmHost } from "@/components/ui/confirm";
 
 function App() {
   // Use persistent state for active tab
@@ -272,6 +273,7 @@ function App() {
                     {/* Auto-update checker */}
                     <UpdateChecker />
                     <Toaster />
+                    <ConfirmHost />
                     {/* Title Bar */}
                     <TitleBar
                       isVisible={configuration.layout.showTitleBar}

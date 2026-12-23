@@ -7,6 +7,7 @@ export interface ToastOptions {
   description?: string;
   /** "destructive" toasts stay until dismissed. */
   variant?: "default" | "success" | "destructive";
+  action?: { label: string; onClick: () => void };
 }
 
 export interface ToastItem extends ToastOptions {
@@ -55,6 +56,11 @@ const api = { toast, dismiss };
 
 export function useToast() {
   return api;
+}
+
+/** After removing something that can be put back. */
+export function toastUndo(title: string, onUndo: () => void) {
+  toast({ title, action: { label: "Undo", onClick: onUndo } });
 }
 
 export { toast };
