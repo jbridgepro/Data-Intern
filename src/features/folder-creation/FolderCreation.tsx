@@ -12,6 +12,7 @@
  * - Enhanced error handling with visual feedback
  */
 
+import { toastUndo } from "@/components/ui/use-toast";
 import { useState, useEffect, useCallback } from "react";
 import {
   FolderPlus,
@@ -171,7 +172,12 @@ export const FolderCreation = () => {
    */
   const handleCreate = async () => {
     if (!config.rootPath) {
-      setErrorMessage("Please select a target location first.");
+      setErrorMessage("Choose a location first.");
+      setStatus("error");
+      return;
+    }
+    if (stats.total === 0) {
+      setErrorMessage("There are no folders to create. Enter at least one name.");
       setStatus("error");
       return;
     }
@@ -257,8 +263,14 @@ export const FolderCreation = () => {
    * Deletes a preset
    */
   const deletePreset = (index: number) => {
-    const updatedPresets = presets.filter((_, i) => i !== index);
-    savePresets(updatedPresets);
+    const removed = presets[index];
+    savePresets(presets.filter((_, i) => i !== index));
+    toastUndo(`Deleted preset "${removed.name}"`, () => {
+      // Read again: presets may have been added since
+      const current = JSON.parse(localStorage.getItem("folderCreationPresets") ?? "[]");
+      current.splice(index, 0, removed);
+      savePresets(current);
+    });
   };
 
   /**
@@ -396,11 +408,7 @@ export const FolderCreation = () => {
 
                 <Button
                   onClick={handleCreate}
-                  disabled={
-                    !config.rootPath ||
-                    status === "creating" ||
-                    stats.total === 0
-                  }
+                  disabled={status === "creating"}
                 >
                   {status === "creating" ? (
                     <>
@@ -479,6 +487,7 @@ export const FolderCreation = () => {
             <AnimatePresence mode="wait">
               {status === "error" && errorMessage && (
                 <motion.div
+                  role="alert"
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}

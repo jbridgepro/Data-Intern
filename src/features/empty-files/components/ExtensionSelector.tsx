@@ -84,16 +84,17 @@ export const ExtensionSelector = ({
               <Badge
                 key={ext}
                 variant="secondary"
-                className="pl-2 pr-1 py-1 flex items-center gap-1 group bg-primary/10 text-primary hover:bg-primary/20 border-primary/20 transition-colors"
-                onClick={() => onRemove(ext)}
+                className="pl-2 pr-1 py-1 flex items-center gap-1 bg-primary/10 text-primary border-primary/20"
               >
                 .{ext}
-                <div
-                  className="rounded-full p-0.5 hover:bg-destructive/10 hover:text-destructive transition-colors cursor-pointer"
+                <button
+                  type="button"
+                  onClick={() => onRemove(ext)}
+                  className="rounded-full p-0.5 hover:bg-destructive/10 hover:text-destructive transition-colors"
                   aria-label={`Remove .${ext} extension`}
                 >
                   <X className="h-3 w-3" />
-                </div>
+                </button>
               </Badge>
             ))}
           </div>
@@ -112,6 +113,7 @@ export const ExtensionSelector = ({
             onChange={(e) => setInputValue(e.target.value)}
             onKeyDown={handleAddKey}
             placeholder="Add custom (e.g. myext)"
+            aria-label="Add a custom extension"
             className="h-8 text-sm pr-8"
           />
           <Plus className="absolute right-2.5 top-2 h-4 w-4 text-muted-foreground pointer-events-none" />
@@ -144,11 +146,13 @@ export const ExtensionSelector = ({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search library..."
+            aria-label="Search extension library"
             className="h-8 text-sm pl-8 bg-muted/30"
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery("")}
+              aria-label="Clear search"
               className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
             >
               <X className="h-3.5 w-3.5" />

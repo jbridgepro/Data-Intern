@@ -82,6 +82,7 @@ const EditableFileItem = ({
           {isEditing && canEdit ? (
             <Input
               ref={inputRef}
+              aria-label="File name"
               value={tempName}
               onChange={(e) => setTempName(e.target.value)}
               onBlur={handleSave}

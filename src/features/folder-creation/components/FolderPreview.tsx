@@ -130,6 +130,7 @@ const EditableNode = ({
         {isEditing && !isPlaceholder && canEdit ? (
           <Input
             ref={inputRef}
+            aria-label="Folder name"
             value={tempName}
             onChange={(e) => setTempName(e.target.value)}
             onBlur={handleCreate}

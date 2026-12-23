@@ -282,7 +282,7 @@ export const CsvConfigForm = <T extends CsvConfig>({ config, setConfig, isCreati
                         </Button>
                          {fileName && (
                             <Select value={inputDelimiter} onValueChange={handleDelimiterChange} disabled={isCreating}>
-                                <SelectTrigger className="w-[110px] h-8 text-xs">
+                                <SelectTrigger aria-label="Delimiter" className="w-[110px] h-8 text-xs">
                                     <SelectValue placeholder="Delimiter" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -369,7 +369,7 @@ export const CsvConfigForm = <T extends CsvConfig>({ config, setConfig, isCreati
                         <div className="flex items-center justify-between">
                              <div className="flex items-center gap-2 flex-1">
                                 <Select value={selectedColumnToAdd} onValueChange={setSelectedColumnToAdd} disabled={isCreating}>
-                                    <SelectTrigger className="w-[180px] h-8 text-xs">
+                                    <SelectTrigger aria-label="Column to add" className="w-[180px] h-8 text-xs">
                                         <SelectValue placeholder="Select column..." />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -394,8 +394,9 @@ export const CsvConfigForm = <T extends CsvConfig>({ config, setConfig, isCreati
                             
                             {/* Global Separator Config */}
                             <div className="flex items-center gap-2">
-                                <Label className="text-xs">Join with</Label>
-                                <Input 
+                                <Label htmlFor="csv-join-with" className="text-xs">Join with</Label>
+                                <Input
+                                    id="csv-join-with"
                                     className="w-12 h-6 text-center text-xs p-0"
                                     value={config.csvDelimiter}
                                     onChange={(e) => setConfig({...config, csvDelimiter: e.target.value})}
@@ -438,6 +439,7 @@ export const CsvConfigForm = <T extends CsvConfig>({ config, setConfig, isCreati
                                                     <Input 
                                                         className="h-7 text-xs" 
                                                         placeholder="pre_" 
+                                                        aria-label={`Prefix for ${colId}`}
                                                         value={colConfig.prefix}
                                                         onChange={(e) => updateColumnConfig(colId, "prefix", e.target.value)}
                                                         disabled={!colConfig.enabled || isCreating}
@@ -447,6 +449,7 @@ export const CsvConfigForm = <T extends CsvConfig>({ config, setConfig, isCreati
                                                      <Input 
                                                         className="h-7 text-xs" 
                                                         placeholder="_suf"
+                                                        aria-label={`Suffix for ${colId}`}
                                                         value={colConfig.suffix}
                                                         onChange={(e) => updateColumnConfig(colId, "suffix", e.target.value)}
                                                         disabled={!colConfig.enabled || isCreating}
@@ -456,6 +459,7 @@ export const CsvConfigForm = <T extends CsvConfig>({ config, setConfig, isCreati
                                                     <div className="flex flex-col gap-1 items-center">
                                                         <button 
                                                             onClick={() => moveColumn(index, 'up')}
+                                                            aria-label={`Move ${colId} up`}
                                                             disabled={index === 0 || isCreating}
                                                             className="text-muted-foreground hover:text-foreground disabled:opacity-30"
                                                         >
@@ -463,6 +467,7 @@ export const CsvConfigForm = <T extends CsvConfig>({ config, setConfig, isCreati
                                                         </button>
                                                         <button 
                                                             onClick={() => moveColumn(index, 'down')}
+                                                            aria-label={`Move ${colId} down`}
                                                             disabled={index === (config.csvColumnOrder?.length || 0) - 1 || isCreating}
                                                             className="text-muted-foreground hover:text-foreground disabled:opacity-30"
                                                         >

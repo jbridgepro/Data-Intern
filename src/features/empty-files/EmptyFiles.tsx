@@ -5,6 +5,7 @@
  * Allows users to bulk create empty files with customizable naming patterns.
  */
 
+import { toast, toastUndo } from "@/components/ui/use-toast";
 import { useState, useEffect, useCallback } from "react";
 import {
   FilePlus,
@@ -188,6 +189,7 @@ export const EmptyFiles = () => {
     "idle" | "success" | "error"
   >("idle");
   const [creationError, setCreationError] = useState<string | null>(null);
+  const [creationProblems, setCreationProblems] = useState<string[]>([]);
 
   /**
    * Sync collapsible section states when destination mode changes externally
@@ -337,6 +339,12 @@ export const EmptyFiles = () => {
     }));
   };
 
+  const showProblems = (message: string, problems: string[] = []) => {
+    setCreationStatus("error");
+    setCreationError(message);
+    setCreationProblems(problems);
+  };
+
   /**
    * Handles renaming a file in the preview
    */
@@ -365,7 +373,14 @@ export const EmptyFiles = () => {
    * Uses edited names if available.
    */
   const handleCreate = async () => {
-    if (!config.rootPath) return;
+    if (!config.rootPath || previewFiles.length === 0) {
+      showProblems(
+        !config.rootPath
+          ? "Choose a location first."
+          : "There are no files to create. Enter a name and choose at least one extension.",
+      );
+      return;
+    }
     setIsGenerating(true);
     setGenerationProgress(0);
 
@@ -484,61 +499,65 @@ export const EmptyFiles = () => {
    * If any validation or creation fails, aborts entire operation.
    */
   const handleCreateMap = async () => {
-    if (!config.rootPath || mappedFileEntries.length === 0) return;
+    if (!config.rootPath || mappedFileEntries.length === 0) {
+      showProblems(
+        !config.rootPath
+          ? "Choose a location first."
+          : "There are no files to create. Add at least one.",
+      );
+      return;
+    }
 
+    resetStatus();
     setIsGenerating(true);
     setGenerationProgress(0);
 
-    const { validateFileNameChars, validateExtension } =
-      await import("@/utils/fileValidation");
+    let entriesToCreate: Awaited<ReturnType<typeof resolvePropagationTargets>>;
+    try {
+      const { validateFileNameChars, validateExtension } =
+        await import("@/utils/fileValidation");
+      const { exists: fsExists } = await import("@tauri-apps/plugin-fs");
 
-    // Phase 1: Resolve propagation targets (respects exclusions)
-    const entriesToCreate = await resolvePropagationTargets(
-      config.rootPath,
-      mappedFileEntries,
-      destinationMode,
-      excludedPropagationKeys,
-    );
+      // Respects exclusions
+      entriesToCreate = await resolvePropagationTargets(
+        config.rootPath,
+        mappedFileEntries,
+        destinationMode,
+        excludedPropagationKeys,
+      );
 
-    for (const e of entriesToCreate) {
-      const nameErr = validateFileNameChars(e.fileName);
-      const extErr = validateExtension(e.extension);
-      if (nameErr || extErr) {
-        alert(
-          `Validation failed for "${e.fileName}.${e.extension}": ${nameErr || extErr}`,
+      // Collect every problem, so they can all be fixed in one go
+      const problems = new Set<string>();
+      const seen = new Set<string>();
+      for (const e of entriesToCreate) {
+        const name = `${e.fileName}.${e.extension}`;
+        const invalid =
+          validateFileNameChars(e.fileName) || validateExtension(e.extension);
+        if (invalid) {
+          problems.add(`${name}: ${invalid}`);
+          continue;
+        }
+        if (seen.has(e.fullPath)) {
+          problems.add(`${e.fullPath}: Listed more than once`);
+        } else if (!config.overwrite && (await fsExists(e.fullPath))) {
+          problems.add(`${e.fullPath}: Already exists`);
+        }
+        seen.add(e.fullPath);
+      }
+      if (problems.size > 0) {
+        showProblems(
+          `No files were created. ${problems.size === 1 ? "Fix this problem" : `Fix these ${problems.size} problems`} and try again.`,
+          [...problems],
         );
         setIsGenerating(false);
         return;
       }
-    }
-
-    const keyCount = new Map<string, number>();
-    entriesToCreate.forEach((e) => {
-      const key = `${e.folderPath}::${e.fileName}.${e.extension}`;
-      keyCount.set(key, (keyCount.get(key) || 0) + 1);
-    });
-    const hasDuplicates = [...keyCount.values()].some((c) => c > 1);
-    if (hasDuplicates) {
-      alert(
-        "Duplicate file names in the same folder detected. Please fix before creating.",
+    } catch (err: unknown) {
+      showProblems(
+        `No files were created: ${err instanceof Error ? err.message : String(err)}`,
       );
       setIsGenerating(false);
       return;
-    }
-
-    // Phase 4: Check existing files (unless overwrite)
-    if (!config.overwrite) {
-      const { exists: fsExists } = await import("@tauri-apps/plugin-fs");
-      for (const e of entriesToCreate) {
-        const fileExists = await fsExists(e.fullPath);
-        if (fileExists) {
-          alert(
-            `File already exists: ${e.fullPath}\nEnable "Overwrite existing" or remove this file from the list.`,
-          );
-          setIsGenerating(false);
-          return;
-        }
-      }
     }
 
     // Phase 5: Create all files atomically (abort on first creation failure)
@@ -618,8 +637,14 @@ export const EmptyFiles = () => {
    * Deletes a preset
    */
   const deletePreset = (index: number) => {
-    const updatedPresets = presets.filter((_, i) => i !== index);
-    savePresets(updatedPresets);
+    const removed = presets[index];
+    savePresets(presets.filter((_, i) => i !== index));
+    toastUndo(`Deleted preset "${removed.name}"`, () => {
+      // Read again: presets may have been added since
+      const current = JSON.parse(localStorage.getItem("emptyFileGeneratorPresets") ?? "[]");
+      current.splice(index, 0, removed);
+      savePresets(current);
+    });
   };
 
   /** Resets the creation status (clears success/error messages) */
@@ -627,6 +652,7 @@ export const EmptyFiles = () => {
     if (creationStatus !== "idle") {
       setCreationStatus("idle");
       setCreationError(null);
+      setCreationProblems([]);
     }
   };
 
@@ -734,7 +760,11 @@ export const EmptyFiles = () => {
       }
     } catch (e: any) {
       console.error("Failed to import config:", e);
-      alert(`Failed to import configuration: ${e?.message || "Unknown error"}`);
+      toast({
+        title: "Could not import the configuration",
+        description: e?.message || "Unknown error",
+        variant: "destructive",
+      });
     }
   };
 
@@ -764,17 +794,22 @@ export const EmptyFiles = () => {
         <div className="w-[400px] border-r overflow-y-auto p-6 space-y-6 bg-card/30">
           {/* ── Section 1: Target Location ── */}
           <section className="space-y-3">
-            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <Label htmlFor="file-location" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Location
             </Label>
             <div className="flex gap-2">
-              <Input
+              <Input id="file-location"
                 value={config.rootPath}
                 readOnly
                 placeholder="Select destination folder..."
                 className="bg-background"
               />
-              <Button variant="outline" size="icon" onClick={handlePathSelect}>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={handlePathSelect}
+                aria-label="Choose location"
+              >
                 <FolderOpen className="h-4 w-4" />
               </Button>
             </div>
@@ -838,7 +873,7 @@ export const EmptyFiles = () => {
                         : "Active"}
                     </span>
                   )}
-                  <CollapsibleTrigger>
+                  <CollapsibleTrigger tabIndex={-1} aria-hidden="true">
                     <ChevronRight
                       className={cn(
                         "h-4 w-4 transition-transform text-muted-foreground",
@@ -919,10 +954,10 @@ export const EmptyFiles = () => {
           {/* List Mode Input */}
           {config.creationMode === "list" && (
             <section className="space-y-2">
-              <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <Label htmlFor="file-list" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 File List
               </Label>
-              <textarea
+              <textarea id="file-list"
                 value={config.fileList}
                 onChange={(e) =>
                   setConfig((prev) => ({ ...prev, fileList: e.target.value }))
@@ -964,7 +999,7 @@ export const EmptyFiles = () => {
                           Active
                         </span>
                       )}
-                      <CollapsibleTrigger>
+                      <CollapsibleTrigger tabIndex={-1} aria-hidden="true">
                         <ChevronRight
                           className={cn(
                             "h-4 w-4 transition-transform text-muted-foreground",
@@ -981,8 +1016,8 @@ export const EmptyFiles = () => {
                         config.creationMode !== "csv" && (
                           <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
-                              <Label className="text-xs">Base Name</Label>
-                              <Input
+                              <Label htmlFor="file-base-name" className="text-xs">Base Name</Label>
+                              <Input id="file-base-name"
                                 value={config.baseName}
                                 onChange={(e) =>
                                   setConfig((prev) => ({
@@ -1009,7 +1044,7 @@ export const EmptyFiles = () => {
 
                       {/* Separator */}
                       <div className="space-y-2">
-                        <Label className="text-xs">Separator</Label>
+                        <Label htmlFor="file-separator" className="text-xs">Separator</Label>
                         <Select
                           value={config.separator || "NONE"}
                           onValueChange={(v: string) =>
@@ -1019,7 +1054,7 @@ export const EmptyFiles = () => {
                             }))
                           }
                         >
-                          <SelectTrigger className="h-8 text-sm">
+                          <SelectTrigger id="file-separator" className="h-8 text-sm">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -1035,8 +1070,8 @@ export const EmptyFiles = () => {
                       {/* Custom Prefix & Suffix */}
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
-                          <Label className="text-xs">Custom Prefix</Label>
-                          <Input
+                          <Label htmlFor="file-custom-prefix" className="text-xs">Custom Prefix</Label>
+                          <Input id="file-custom-prefix"
                             value={config.customPrefix}
                             onChange={(e) =>
                               setConfig((prev) => ({
@@ -1050,8 +1085,8 @@ export const EmptyFiles = () => {
                           />
                         </div>
                         <div className="space-y-2">
-                          <Label className="text-xs">Custom Suffix</Label>
-                          <Input
+                          <Label htmlFor="file-custom-suffix" className="text-xs">Custom Suffix</Label>
+                          <Input id="file-custom-suffix"
                             value={config.customSuffix}
                             onChange={(e) =>
                               setConfig((prev) => ({
@@ -1110,11 +1145,11 @@ export const EmptyFiles = () => {
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <Hash className="h-3.5 w-3.5 text-muted-foreground" />
-                            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            <Label htmlFor="file-numbering" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                               Numbering
                             </Label>
                           </div>
-                          <Switch
+                          <Switch id="file-numbering"
                             checked={config.useNumbering}
                             onCheckedChange={(c: boolean) =>
                               setConfig((prev) => ({
@@ -1127,8 +1162,8 @@ export const EmptyFiles = () => {
                         {config.useNumbering && (
                           <div className="grid grid-cols-2 gap-3 pl-2 border-l-2 ml-1">
                             <div className="space-y-1">
-                              <Label className="text-[10px]">Start From</Label>
-                              <Input
+                              <Label htmlFor="file-start-from" className="text-[10px]">Start From</Label>
+                              <Input id="file-start-from"
                                 type="number"
                                 value={config.startNumber}
                                 onChange={(e) =>
@@ -1146,6 +1181,7 @@ export const EmptyFiles = () => {
                                 {String(1).padStart(config.digitCount, "0")})
                               </Label>
                               <Slider
+                                aria-label="Padding"
                                 min={1}
                                 max={6}
                                 step={1}
@@ -1159,7 +1195,7 @@ export const EmptyFiles = () => {
                               />
                             </div>
                             <div className="col-span-2 space-y-1">
-                              <Label className="text-[10px]">Position</Label>
+                              <Label htmlFor="file-position" className="text-[10px]">Position</Label>
                               <Select
                                 value={config.numberPosition}
                                 onValueChange={(v: any) =>
@@ -1169,7 +1205,7 @@ export const EmptyFiles = () => {
                                   }))
                                 }
                               >
-                                <SelectTrigger className="h-7 text-xs">
+                                <SelectTrigger id="file-position" className="h-7 text-xs">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1199,11 +1235,11 @@ export const EmptyFiles = () => {
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
-                            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            <Label htmlFor="file-timestamp" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                               Timestamp
                             </Label>
                           </div>
-                          <Switch
+                          <Switch id="file-timestamp"
                             checked={config.useDate}
                             onCheckedChange={(c: boolean) =>
                               setConfig((prev) => ({ ...prev, useDate: c }))
@@ -1213,7 +1249,7 @@ export const EmptyFiles = () => {
                         {config.useDate && (
                           <div className="grid grid-cols-2 gap-3 pl-2 border-l-2 ml-1">
                             <div className="space-y-1">
-                              <Label className="text-[10px]">Format</Label>
+                              <Label htmlFor="file-format" className="text-[10px]">Format</Label>
                               <Select
                                 value={config.dateFormat}
                                 onValueChange={(v: any) =>
@@ -1223,7 +1259,7 @@ export const EmptyFiles = () => {
                                   }))
                                 }
                               >
-                                <SelectTrigger className="h-7 text-xs">
+                                <SelectTrigger id="file-format" className="h-7 text-xs">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1287,7 +1323,7 @@ export const EmptyFiles = () => {
                               </Select>
                             </div>
                             <div className="space-y-1">
-                              <Label className="text-[10px]">Position</Label>
+                              <Label htmlFor="file-position-2" className="text-[10px]">Position</Label>
                               <Select
                                 value={config.datePosition}
                                 onValueChange={(v: any) =>
@@ -1297,7 +1333,7 @@ export const EmptyFiles = () => {
                                   }))
                                 }
                               >
-                                <SelectTrigger className="h-7 text-xs">
+                                <SelectTrigger id="file-position-2" className="h-7 text-xs">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1308,10 +1344,10 @@ export const EmptyFiles = () => {
                             </div>
                             {config.dateFormat === "custom" && (
                               <div className="col-span-2 space-y-1">
-                                <Label className="text-[10px]">
+                                <Label htmlFor="file-custom-format-string" className="text-[10px]">
                                   Custom Format String
                                 </Label>
-                                <Input
+                                <Input id="file-custom-format-string"
                                   value={config.customDateFormat || ""}
                                   onChange={(e) =>
                                     setConfig((prev) => ({
@@ -1335,11 +1371,11 @@ export const EmptyFiles = () => {
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <Shuffle className="h-3.5 w-3.5 text-muted-foreground" />
-                            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            <Label htmlFor="file-random-string" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                               Random String
                             </Label>
                           </div>
-                          <Switch
+                          <Switch id="file-random-string"
                             checked={config.useRandomString}
                             onCheckedChange={(c: boolean) =>
                               setConfig((prev) => ({
@@ -1352,8 +1388,8 @@ export const EmptyFiles = () => {
                         {config.useRandomString && (
                           <div className="grid grid-cols-2 gap-3 pl-2 border-l-2 ml-1">
                             <div className="space-y-1">
-                              <Label className="text-[10px]">Length</Label>
-                              <Input
+                              <Label htmlFor="file-length" className="text-[10px]">Length</Label>
+                              <Input id="file-length"
                                 type="number"
                                 min={1}
                                 max={32}
@@ -1369,7 +1405,7 @@ export const EmptyFiles = () => {
                               />
                             </div>
                             <div className="space-y-1">
-                              <Label className="text-[10px]">Position</Label>
+                              <Label htmlFor="file-position-3" className="text-[10px]">Position</Label>
                               <Select
                                 value={config.randomStringPosition}
                                 onValueChange={(v: "prefix" | "suffix") =>
@@ -1379,7 +1415,7 @@ export const EmptyFiles = () => {
                                   }))
                                 }
                               >
-                                <SelectTrigger className="h-7 text-xs">
+                                <SelectTrigger id="file-position-3" className="h-7 text-xs">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1399,11 +1435,11 @@ export const EmptyFiles = () => {
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <Fingerprint className="h-3.5 w-3.5 text-muted-foreground" />
-                            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            <Label htmlFor="file-uuid" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                               UUID
                             </Label>
                           </div>
-                          <Switch
+                          <Switch id="file-uuid"
                             checked={config.useUUID}
                             onCheckedChange={(c: boolean) =>
                               setConfig((prev) => ({ ...prev, useUUID: c }))
@@ -1412,7 +1448,7 @@ export const EmptyFiles = () => {
                         </div>
                         {config.useUUID && (
                           <div className="pl-2 border-l-2 ml-1 space-y-1">
-                            <Label className="text-[10px]">Position</Label>
+                            <Label htmlFor="file-position-4" className="text-[10px]">Position</Label>
                             <Select
                               value={config.uuidPosition}
                               onValueChange={(v: "prefix" | "suffix") =>
@@ -1422,7 +1458,7 @@ export const EmptyFiles = () => {
                                 }))
                               }
                             >
-                              <SelectTrigger className="h-7 text-xs">
+                              <SelectTrigger id="file-position-4" className="h-7 text-xs">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
@@ -1463,12 +1499,14 @@ export const EmptyFiles = () => {
                       onChange={(e) => setPresetName(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && savePreset()}
                       placeholder="Preset name..."
+                      aria-label="Preset name"
                       className="h-8 text-sm"
                     />
                     <Button
                       size="sm"
                       variant="secondary"
                       onClick={savePreset}
+                      aria-label="Save preset"
                       disabled={!presetName.trim()}
                     >
                       <Save className="h-3 w-3" />
@@ -1492,7 +1530,7 @@ export const EmptyFiles = () => {
                           <button
                             type="button"
                             onClick={() => deletePreset(index)}
-                            className="opacity-0 group-hover:opacity-100 text-destructive hover:text-destructive/80 transition-opacity"
+                            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-destructive hover:text-destructive/80 transition-opacity"
                             aria-label={`Delete preset "${preset.name}"`}
                             title={`Delete preset "${preset.name}"`}
                           >
@@ -1616,13 +1654,7 @@ export const EmptyFiles = () => {
                       ? handleCreateMap
                       : handleCreate
                   }
-                  disabled={
-                    !config.rootPath ||
-                    isGenerating ||
-                    (config.creationMode === "map"
-                      ? mappedFileEntries.length === 0
-                      : previewFiles.length === 0)
-                  }
+                  disabled={isGenerating}
                 >
                   {isGenerating ? (
                     <>
@@ -1701,13 +1733,25 @@ export const EmptyFiles = () => {
             <AnimatePresence mode="wait">
               {creationStatus === "error" && creationError && (
                 <motion.div
+                  role="alert"
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
                   className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg flex items-start gap-2 text-red-600 dark:text-red-400 text-xs"
                 >
                   <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                  <div className="flex-1">{creationError}</div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p>{creationError}</p>
+                    {creationProblems.length > 0 && (
+                      <ul className="max-h-32 list-disc overflow-y-auto pl-4">
+                        {creationProblems.map((problem) => (
+                          <li key={problem} className="break-words">
+                            {problem}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 </motion.div>
               )}
               {creationStatus === "success" && (
