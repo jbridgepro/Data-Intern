@@ -48,8 +48,7 @@ import {
 import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
 
-// Types for conflict resolution strategies
-type ConflictResolution = "overwrite" | "skip" | "rename";
+type ConflictOption = ConflictResolution | "ask";
 
 interface OperationControlsProps {
   /** Destination directory path */
@@ -81,9 +80,9 @@ interface OperationControlsProps {
   result: OperationResult | null;
 
   /** Selected conflict resolution strategy */
-  conflictResolution: ConflictResolution;
+  conflictResolution: ConflictOption;
   /** Handler for conflict resolution strategy changes */
-  onConflictResolutionChange: (val: ConflictResolution) => void;
+  onConflictResolutionChange: (val: ConflictOption) => void;
 
   /** Whether to preserve the source folder structure in the destination */
   preserveStructure: boolean;
@@ -105,6 +104,7 @@ interface OperationControlsProps {
 }
 
 import { formatFileSize } from "@/lib/formatBytes";
+import type { ConflictResolution } from "../utils/conflicts";
 import { describeResult, type OperationResult } from "../utils/operationResult";
 
 const OUTCOME_STYLES = {
@@ -198,11 +198,15 @@ export const OperationControls = ({
 
       {/* ── Destination directory section ── */}
       <section className="space-y-2">
-        <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <Label
+          htmlFor="copy-destination"
+          className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+        >
           Destination
         </Label>
         <div className="flex gap-2">
           <Input
+            id="copy-destination"
             value={destPath}
             onChange={(e) => onDestPathChange(e.target.value)}
             placeholder="Select destination folder..."
@@ -213,6 +217,7 @@ export const OperationControls = ({
             variant="outline"
             size="icon"
             onClick={onSelectDest}
+            aria-label="Choose destination folder"
             disabled={isProcessing}
           >
             <FolderOpen className="h-4 w-4" />
@@ -232,12 +237,12 @@ export const OperationControls = ({
             </CollapsibleTrigger>
             <div className="flex items-center gap-2">
               {/* Show "Active" indicator when non-default options are set */}
-              {(conflictResolution !== "rename" || preserveStructure) && (
+              {(conflictResolution !== "ask" || preserveStructure) && (
                 <span className="text-xs text-blue-600 dark:text-blue-400">
                   Active
                 </span>
               )}
-              <CollapsibleTrigger>
+              <CollapsibleTrigger tabIndex={-1} aria-hidden="true">
                 <ChevronRight
                   className={cn(
                     "h-4 w-4 transition-transform text-muted-foreground",
@@ -251,18 +256,21 @@ export const OperationControls = ({
             <div className="p-4 border-t space-y-4">
               {/* Conflict Resolution dropdown */}
               <div className="space-y-2">
-                <Label className="text-xs">Conflict Resolution</Label>
+                <Label className="text-xs" htmlFor="copy-conflicts">
+                  If an item already exists
+                </Label>
                 <Select
                   value={conflictResolution}
                   onValueChange={(v) =>
-                    onConflictResolutionChange(v as ConflictResolution)
+                    onConflictResolutionChange(v as ConflictOption)
                   }
                   disabled={isProcessing}
                 >
-                  <SelectTrigger className="bg-background">
+                  <SelectTrigger id="copy-conflicts" className="bg-background">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="ask">Ask before copying</SelectItem>
                     <SelectItem value="overwrite">
                       Overwrite existing files
                     </SelectItem>
@@ -325,6 +333,14 @@ export const OperationControls = ({
           </>
         )}
       </div>
+
+      {!isProcessing && (selectedCount === 0 || !destPath) && (
+        <p className="text-xs text-muted-foreground">
+          {selectedCount === 0
+            ? "Select files on the left to copy or move them."
+            : "Choose a destination folder first."}
+        </p>
+      )}
 
       {/* ── Progress Bar (visible during processing) ── */}
       {isProcessing && (

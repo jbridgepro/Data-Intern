@@ -132,12 +132,8 @@ const VirtualizedFileRow = ({
               onToggleExpand(entry);
             }}
             className="p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded shrink-0 transition-colors mr-0.5"
-            onKeyDown={(e) => {
-               if (e.key === 'Enter' || e.key === ' ') {
-                   e.stopPropagation();
-                   onToggleExpand(entry);
-               }
-            }}
+            aria-label={entry.name}
+            aria-expanded={expanded}
           >
             {loading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -152,6 +148,7 @@ const VirtualizedFileRow = ({
         )}
 
         <Checkbox
+          aria-label={`Select ${entry.name}`}
           checked={isSelected}
           onCheckedChange={handleCheckboxChange}
           onClick={(e) => e.stopPropagation()}

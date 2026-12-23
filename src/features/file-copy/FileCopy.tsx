@@ -21,19 +21,23 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { fileCopyInfo } from "@/components/layout/toolInfoContent";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { X, Copy, CheckCircle, RotateCcw, AlertTriangle } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { join, dirname, basename } from "@tauri-apps/api/path";
-import { exists, mkdir } from "@tauri-apps/plugin-fs";
+import { join, dirname } from "@tauri-apps/api/path";
+import { exists, mkdir, remove } from "@tauri-apps/plugin-fs";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { toggleFolderSelection, selectRange } from "./utils/selectionUtils";
 import { isFileVisible } from "./utils/filterUtils";
 import { useVirtualFileTree } from "./hooks/useVirtualFileTree";
+import { ConflictDialog } from "./components/ConflictDialog";
+import type {
+  Conflict,
+  ConflictDecisions,
+  ConflictResolution,
+} from "./utils/conflicts";
 import { numberedName, type OperationResult } from "./utils/operationResult";
-
-// Types for conflict resolution
-type ConflictResolution = "overwrite" | "skip" | "rename";
 
 interface OperationLogEntry {
   id: string;
@@ -82,14 +86,21 @@ export const FileCopy = () => {
 
   // Conflict resolution
   const [savedResolution, setConflictResolution, resetConflictResolution] =
-    usePersistentState<ConflictResolution | "ask">(
+    usePersistentState<ConflictResolution | "ask" | undefined>(
       "file-copy-conflict-res",
-      "rename",
+      undefined,
     );
-  // Earlier versions saved "ask", which never asked and overwrote files.
-  // Keep both until there is a prompt.
-  const conflictResolution: ConflictResolution =
-    savedResolution === "ask" ? "rename" : savedResolution;
+  // Until it is changed here, follow Settings > File Copy
+  const conflictResolution =
+    savedResolution ??
+    ((localStorage.getItem("copy-conflict-resolution") || "ask") as
+      | ConflictResolution
+      | "ask");
+  const [conflictPrompt, setConflictPrompt] = useState<{
+    type: "copy" | "move";
+    conflicts: Conflict[];
+    resolve: (decisions: ConflictDecisions | null) => void;
+  } | null>(null);
   const [preserveStructure, setPreserveStructure, resetPreserveStructure] =
     usePersistentState("file-copy-preserve-struct", false);
 
@@ -395,6 +406,64 @@ export const FileCopy = () => {
     return newPath;
   };
 
+  /** Where an item lands in the destination, before any renaming. */
+  const getTargetPath = async (file: FileEntry): Promise<string> => {
+    if (preserveStructure && file.path.startsWith(currentPath)) {
+      const relativeDir = await dirname(
+        file.path.substring(currentPath.length + 1),
+      );
+      if (relativeDir && relativeDir !== ".") {
+        return join(destPath, relativeDir, file.name);
+      }
+    }
+    return join(destPath, file.name);
+  };
+
+  /** How many files in `source` have the name of an existing one in `target`. */
+  const countReplacedFiles = async (
+    source: string,
+    target: string,
+  ): Promise<number> => {
+    const existing = new Map(
+      (await getDirectoryContents(target)).map((e) => [e.name, e]),
+    );
+    let count = 0;
+    for (const child of await getDirectoryContents(source)) {
+      const match = existing.get(child.name);
+      if (!match) continue;
+      count +=
+        child.isDirectory && match.isDirectory
+          ? await countReplacedFiles(child.path, match.path)
+          : 1;
+    }
+    return count;
+  };
+
+  const findConflicts = async (files: FileEntry[]): Promise<Conflict[]> => {
+    const conflicts: Conflict[] = [];
+    const claimed = new Set<string>();
+    for (const file of files) {
+      if (cancelRef.current) break;
+      const target = await getTargetPath(file);
+      const withSelection = claimed.has(target);
+      claimed.add(target);
+      // An item copied onto itself is simply duplicated
+      if (target === file.path) continue;
+      if (!withSelection && !(await exists(target))) continue;
+      conflicts.push({
+        path: file.path,
+        name: file.name,
+        isDirectory: file.isDirectory,
+        filesReplaced:
+          file.isDirectory && !withSelection
+            ? await countReplacedFiles(file.path, target).catch(() => null)
+            : 0,
+        withSelection,
+      });
+    }
+    return conflicts;
+  };
+
   const executeOperation = async (type: "copy" | "move") => {
     if (!destPath || selectedFiles.size === 0) return;
 
@@ -439,6 +508,34 @@ export const FileCopy = () => {
       }
     }
 
+    let decisions: ConflictDecisions = new Map();
+    if (conflictResolution === "ask") {
+      setStatus("Checking for existing items...");
+      let answer: ConflictDecisions | null = decisions;
+      try {
+        const conflicts = await findConflicts(uniqueOperations);
+        if (conflicts.length > 0 && !cancelRef.current) {
+          answer = await new Promise<ConflictDecisions | null>((resolve) =>
+            setConflictPrompt({ type, conflicts, resolve }),
+          );
+          setConflictPrompt(null);
+        }
+      } catch (e) {
+        toast({
+          title: "Could not check the destination",
+          description: e instanceof Error ? e.message : String(e),
+          variant: "destructive",
+        });
+        answer = null;
+      }
+      if (!answer || cancelRef.current) {
+        setStatus("");
+        setIsProcessing(false);
+        return;
+      }
+      decisions = answer;
+    }
+
     const total = uniqueOperations.length;
     let completed = 0;
     let successful = 0;
@@ -480,6 +577,10 @@ export const FileCopy = () => {
           const childTarget = await join(targetPath, child.name);
           await processEntry(child.path, childTarget, isMove);
         }
+        if (isMove) {
+          // Only removes the folder if it is empty: hidden files are not listed
+          await remove(entryPath).catch(() => {});
+        }
       } else {
         if (isMove) {
           await moveFile(entryPath, targetPath);
@@ -495,35 +596,31 @@ export const FileCopy = () => {
       try {
         setStatus(`${type === "copy" ? "Copying" : "Moving"} ${file.name}...`);
 
-        let targetPath: string;
-        // Logic for preserve structure
-        if (preserveStructure && file.path.startsWith(currentPath)) {
-          // Preserve relative directory structure
-          const relativePath = file.path.substring(currentPath.length + 1);
-          const relativeDir = await dirname(relativePath);
-          if (relativeDir && relativeDir !== "." && relativeDir !== "") {
-            const targetDir = await join(destPath, relativeDir);
-            try {
-              await mkdir(targetDir, { recursive: true });
-            } catch (e) {
-              /* ignore */
-            }
-            targetPath = await join(targetDir, await basename(file.path));
-          } else {
-            targetPath = await join(destPath, file.name);
-          }
-        } else {
-          targetPath = await join(destPath, file.name);
+        let targetPath = await getTargetPath(file);
+        const targetDir = await dirname(targetPath);
+        if (
+          file.isDirectory &&
+          (targetDir === file.path ||
+            targetDir.startsWith(`${file.path}/`) ||
+            targetDir.startsWith(`${file.path}\\`))
+        ) {
+          throw new Error(`Cannot ${type} a folder into itself`);
         }
+        await mkdir(targetDir, { recursive: true });
 
         // Check for conflicts
         const fileExists = await exists(targetPath);
         if (fileExists) {
+          // Without an answer for this item, keep both: that never loses anything
+          const resolution =
+            conflictResolution === "ask"
+              ? (decisions.get(file.path) ?? "rename")
+              : conflictResolution;
           // Replacing a file with itself would empty it, and moving it is a no-op
           const isSameItem =
             targetPath === file.path &&
-            (type === "move" || conflictResolution === "overwrite");
-          if (isSameItem || conflictResolution === "skip") {
+            (type === "move" || resolution === "overwrite");
+          if (isSameItem || resolution === "skip") {
             skipped++;
             skippedPaths.push(file.path);
             operationLogs.push({
@@ -538,9 +635,9 @@ export const FileCopy = () => {
             completed++;
             setProgress((completed / total) * 100);
             continue;
-          } else if (conflictResolution === "rename") {
+          } else if (resolution === "rename") {
             targetPath = await generateUniquePath(
-              await dirname(targetPath),
+              targetDir,
               file.name,
               file.isDirectory,
             );
@@ -548,14 +645,6 @@ export const FileCopy = () => {
         }
 
         if (type === "move") {
-          // Ensure target directory exists
-          const targetDir = await dirname(targetPath);
-          try {
-            await mkdir(targetDir, { recursive: true });
-          } catch (e) {
-            /* ignore */
-          }
-
           // Try atomic move first
           try {
             await moveFile(file.path, targetPath);
@@ -890,6 +979,14 @@ export const FileCopy = () => {
           </div>
         </div>
       </div>
+
+      {conflictPrompt && (
+        <ConflictDialog
+          type={conflictPrompt.type}
+          conflicts={conflictPrompt.conflicts}
+          onDecide={conflictPrompt.resolve}
+        />
+      )}
     </div>
   );
 };

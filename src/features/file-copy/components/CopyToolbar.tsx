@@ -110,6 +110,7 @@ export const CopyToolbar = ({
               value={currentPath}
               onChange={(e) => onPathChange(e.target.value)}
               placeholder="Source directory path..."
+              aria-label="Source folder"
               className="pl-9 pr-20"
               disabled={isProcessing}
             />
@@ -178,6 +179,7 @@ export const CopyToolbar = ({
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             placeholder="Search files by name..."
+            aria-label="Search files by name"
             value={searchTerm}
             onChange={(e) => onSearchChange(e.target.value)}
             className={cn(
@@ -219,6 +221,7 @@ export const CopyToolbar = ({
                       size="icon" 
                       className="h-7 w-7 rounded-sm"
                       onClick={onExpandAll}
+                      aria-label="Expand all folders"
                       disabled={isProcessing || !currentPath}
                     >
                       <Maximize2 className="h-3.5 w-3.5" />
@@ -236,6 +239,7 @@ export const CopyToolbar = ({
                       size="icon" 
                       className="h-7 w-7 rounded-sm"
                       onClick={onCollapseAll}
+                      aria-label="Collapse all folders"
                       disabled={isProcessing || !currentPath}
                     >
                       <Minimize2 className="h-3.5 w-3.5" />
