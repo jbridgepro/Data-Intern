@@ -5,6 +5,7 @@
  * Displays recent file operations and allows users to undo/redo changes.
  */
 
+import { confirmDelete } from "@/components/ui/confirm";
 import { useState, useEffect, useCallback } from "react";
 import {
   Undo2,
@@ -75,7 +76,6 @@ export const OperationHistoryPanel = ({
   const [isUndoing, setIsUndoing] = useState(false);
   const [isRedoing, setIsRedoing] = useState(false);
   const [lastResult, setLastResult] = useState<UndoResult | null>(null);
-  const [showClearDialog, setShowClearDialog] = useState(false);
 
   // Load history and subscribe to changes
   useEffect(() => {
@@ -130,9 +130,14 @@ export const OperationHistoryPanel = ({
   }, []);
 
   // Handle clearing history
-  const handleClearHistory = useCallback(() => {
-    operationHistory.clearHistory();
-    setShowClearDialog(false);
+  const handleClearHistory = useCallback(async () => {
+    const confirmed = await confirmDelete({
+      title: "Clear operation history?",
+      description:
+        "All recorded operations are deleted, so earlier changes can no longer be undone.",
+      confirmLabel: "Clear History",
+    });
+    if (confirmed) operationHistory.clearHistory();
   }, []);
 
   // Toggle expanded state for an operation
@@ -480,7 +485,7 @@ export const OperationHistoryPanel = ({
                 variant="outline"
                 size="sm"
                 className="w-full text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/20"
-                onClick={() => setShowClearDialog(true)}
+                onClick={handleClearHistory}
               >
                 <RotateCcw className="h-4 w-4 mr-2" />
                 Clear History
@@ -489,32 +494,6 @@ export const OperationHistoryPanel = ({
           )}
         </CardContent>
       </Card>
-
-      {/* Clear History Confirmation Dialog */}
-      {showClearDialog && (
-        <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-slate-800 rounded-lg p-6 m-4 max-w-sm shadow-xl">
-            <h3 className="text-lg font-semibold mb-2">
-              Clear Operation History?
-            </h3>
-            <p className="text-sm text-muted-foreground mb-4">
-              This will permanently delete all recorded operations. You will not
-              be able to undo any previous changes after this.
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setShowClearDialog(false)}
-              >
-                Cancel
-              </Button>
-              <Button variant="destructive" onClick={handleClearHistory}>
-                Clear History
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

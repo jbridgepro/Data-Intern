@@ -1,6 +1,7 @@
 // File Path: src/features/settings/Settings.tsx
 // Front-end: Enhanced Settings page component with sidebar navigation, search, and comprehensive configuration options
 
+import { Dialog } from "@/components/ui/dialog";
 import { useEffect, useMemo } from "react";
 import {
   Settings as SettingsIcon,
@@ -1470,8 +1471,12 @@ export const Settings = ({
     >
       {/* Setup Wizard Modal */}
       {showAiSetupWizard && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-lg w-full mx-4 max-h-[90vh] overflow-y-auto">
+        <Dialog
+          title="AI Provider Setup"
+          onClose={() => setShowAiSetupWizard(false)}
+          closeOnBackdrop={false}
+          bodyClassName="p-0"
+        >
             <AIProviderSetupWizard
               settings={aiSettings}
               onUpdate={updateAiSettings}
@@ -1482,8 +1487,7 @@ export const Settings = ({
               }}
               onSkip={() => setShowAiSetupWizard(false)}
             />
-          </div>
-        </div>
+        </Dialog>
       )}
 
       {/* OpenBot-Style BYOAI & Subscription Connections */}
@@ -2164,14 +2168,18 @@ export const Settings = ({
         <CardContent>
           <div className="flex items-center justify-between">
             <div className="space-y-0.5 flex-1">
-              <Label className="text-base font-medium">
+              <Label
+                htmlFor="confirm-before-delete"
+                className="text-base font-medium"
+              >
                 Confirm Before Delete
               </Label>
               <p className="text-sm text-slate-600 dark:text-slate-400">
-                Ask for confirmation before deleting files or folders
+                Ask before deleting or clearing something
               </p>
             </div>
             <Switch
+              id="confirm-before-delete"
               checked={confirmBeforeDelete}
               onCheckedChange={setConfirmBeforeDelete}
             />

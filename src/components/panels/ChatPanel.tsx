@@ -6,6 +6,7 @@
  * Supports minimize functionality for compact view
  */
 
+import { confirmDelete } from "@/components/ui/confirm";
 import { MessageSquare, X, Trash, Minus, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -29,6 +30,14 @@ interface ChatPanelProps {
 
 export const ChatPanel = ({ isVisible, onClose, isMinimized, onToggleMinimize }: ChatPanelProps) => {
   const { activeSession, sendMessage, setInputValue, clearHistory, settings, updateSettings, setDirectory, deleteMessage, activeAgentId, pendingApproval, resolveApproval } = useChatContext();
+  const handleClear = async () => {
+    const confirmed = await confirmDelete({
+      title: "Clear this chat?",
+      description: "Its messages are removed. This cannot be undone.",
+      confirmLabel: "Clear Chat",
+    });
+    if (confirmed) clearHistory();
+  };
   
   // Use state from context
   const messages = activeSession?.messages || [];
@@ -80,7 +89,7 @@ export const ChatPanel = ({ isVisible, onClose, isMinimized, onToggleMinimize }:
           <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300">Chat</h2>
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={clearHistory} title="Clear Chat">
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={handleClear} title="Clear Chat">
             <Trash className="h-4 w-4 text-slate-400 hover:text-red-500 transition-colors" />
           </Button>
           {onToggleMinimize && (

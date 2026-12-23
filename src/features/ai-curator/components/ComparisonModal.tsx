@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { X, ChevronLeft, ChevronRight, Star, ThumbsDown } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import type { CuratedFile, SimilarGroup } from '../types';
@@ -44,10 +45,12 @@ export function ComparisonModal({ group, onClose, onSelectBest }: ComparisonModa
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onClose(); return; }
+      // Controls keep their own keys: Enter presses a button, arrows move the slider
+      const target = e.target as HTMLElement;
+      if (target.closest('input')) return;
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { next(); return; }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { prev(); return; }
-      if (e.key === 'Enter' && focusedFile) { handleSelectBest(focusedFile.assetId); return; }
+      if (e.key === 'Enter' && focusedFile && !target.closest('button')) { handleSelectBest(focusedFile.assetId); return; }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
@@ -87,20 +90,24 @@ export function ComparisonModal({ group, onClose, onSelectBest }: ComparisonModa
   const isBest = focusedFile?.assetId === group.bestFileAssetId;
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/80 flex flex-col"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    <Dialog
+      title="Compare Similar Images"
+      onClose={onClose}
+      hideHeader
+      focusPanel
+      className="inset-0 h-screen max-h-none w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0"
+      bodyClassName="flex flex-col overflow-hidden p-0"
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 bg-black/60 text-white shrink-0">
+      <div className="flex items-center justify-between px-4 py-3 bg-black text-white shrink-0">
         <div className="flex items-center gap-3">
           <span className="font-medium text-sm">Compare Similar Images</span>
           <Badge variant="secondary" className="text-xs">{files.length} images</Badge>
-          <span className="text-xs text-white/50">{focusIndex + 1} / {files.length}</span>
+          <span className="text-xs text-white/70">{focusIndex + 1} / {files.length}</span>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs text-white/50">← → to navigate · Enter to select · Esc to close</span>
-          <Button variant="ghost" size="icon" className="text-white h-8 w-8" onClick={onClose}>
+          <span className="text-xs text-white/70">← → to navigate · Enter to select · Esc to close</span>
+          <Button variant="ghost" size="icon" className="text-white h-8 w-8" onClick={onClose} aria-label="Close">
             <X className="h-4 w-4" />
           </Button>
         </div>
@@ -137,12 +144,14 @@ export function ComparisonModal({ group, onClose, onSelectBest }: ComparisonModa
             <>
               <button
                 onClick={prev}
+                aria-label="Previous image"
                 className="absolute left-3 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-2 transition-colors"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
               <button
                 onClick={next}
+                aria-label="Next image"
                 className="absolute right-3 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-2 transition-colors"
               >
                 <ChevronRight className="h-5 w-5" />
@@ -215,6 +224,7 @@ export function ComparisonModal({ group, onClose, onSelectBest }: ComparisonModa
                 <button
                   key={file.assetId}
                   onClick={() => setFocusIndex(idx)}
+                  aria-current={idx === focusIndex}
                   className={cn(
                     'w-full flex items-center gap-2 p-2 rounded-md text-left transition-colors',
                     idx === focusIndex
@@ -243,14 +253,6 @@ export function ComparisonModal({ group, onClose, onSelectBest }: ComparisonModa
                       )}
                     </div>
                   </div>
-                  <Button
-                    variant="ghost" size="icon"
-                    className="h-6 w-6 text-red-500 hover:text-red-700 hover:bg-red-50 shrink-0"
-                    onClick={(e) => { e.stopPropagation(); /* reject handled at parent level */ }}
-                    title="Reject"
-                  >
-                    <ThumbsDown className="h-3 w-3" />
-                  </Button>
                 </button>
               ))}
             </div>
@@ -261,7 +263,7 @@ export function ComparisonModal({ group, onClose, onSelectBest }: ComparisonModa
             <div className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground">Zoom</span>
               <input
-                type="range" min="100" max="400" step="10"
+                type="range" aria-label="Zoom" min="100" max="400" step="10"
                 value={Math.round(zoom * 100)}
                 onChange={(e) => setZoom(Number(e.target.value) / 100)}
                 className="flex-1 h-1.5 accent-primary"
@@ -274,6 +276,6 @@ export function ComparisonModal({ group, onClose, onSelectBest }: ComparisonModa
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

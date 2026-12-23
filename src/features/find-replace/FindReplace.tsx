@@ -6,6 +6,7 @@
  * preview in an accessible dialog, keyboard navigation, and semantic theming.
  */
 
+import { Dialog } from "@/components/ui/dialog";
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { FindToolbar } from "./components/FindToolbar";
 import { FindActions } from "./components/FindActions";
@@ -104,16 +105,6 @@ export const FindReplace = () => {
       }
     }
   }, [selectedPath, recentPaths]);
-
-  // Escape closes confirmation modal
-  useEffect(() => {
-    if (!showReplaceConfirm) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowReplaceConfirm(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showReplaceConfirm]);
 
   const handleBrowse = async () => {
     try {
@@ -480,39 +471,35 @@ export const FindReplace = () => {
 
         {/* Accessible Replace Confirmation Dialog */}
         {showReplaceConfirm && replacePreview && (
-          <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
-            onClick={() => setShowReplaceConfirm(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="confirm-replace-title"
-              onClick={(e) => e.stopPropagation()}
-              className="bg-card text-card-foreground rounded-xl shadow-2xl border border-border p-6 max-w-lg w-full space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5 text-destructive">
-                  <AlertCircle className="h-5 w-5" />
-                  <h3
-                    id="confirm-replace-title"
-                    className="text-base font-semibold text-foreground"
-                  >
-                    Confirm Replace
-                  </h3>
-                </div>
+          <Dialog
+            title={
+              <>
+                <AlertCircle className="h-5 w-5 text-destructive" />
+                Confirm Replace
+              </>
+            }
+            onClose={() => setShowReplaceConfirm(false)}
+            bodyClassName="space-y-4"
+            footer={
+              <>
                 <Button
                   type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7"
+                  variant="outline"
                   onClick={() => setShowReplaceConfirm(false)}
-                  aria-label="Close dialog"
                 >
-                  <X className="h-4 w-4" />
+                  Cancel
                 </Button>
-              </div>
-
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={isReplacing}
+                  onClick={handleReplace}
+                >
+                  {isReplacing ? "Replacing..." : "Yes, Replace"}
+                </Button>
+              </>
+            }
+          >
               <div className="space-y-2 bg-muted/50 p-3.5 rounded-lg text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Matches:</span>
@@ -577,26 +564,7 @@ export const FindReplace = () => {
                   Create session backup for one-click <strong>Undo</strong>
                 </span>
               </label>
-
-              <div className="flex gap-2 justify-end pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowReplaceConfirm(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  disabled={isReplacing}
-                  onClick={handleReplace}
-                >
-                  {isReplacing ? "Replacing..." : "Yes, Replace"}
-                </Button>
-              </div>
-            </div>
-          </div>
+          </Dialog>
         )}
       </div>
 

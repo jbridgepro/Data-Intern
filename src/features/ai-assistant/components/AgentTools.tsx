@@ -15,6 +15,7 @@ import { getAgentMetadata } from "../../agents/agentRegistry";
 import type { AgentConfig, AgentState } from "../../agents/types";
 import { AgentAutonomySettings } from "../../agents/components/AgentAutonomySettings";
 import { cn } from "@/lib/utils";
+import { toast } from "@/components/ui/use-toast";
 
 interface AgentToolsProps {
   currentDirectory?: string;
@@ -86,9 +87,11 @@ export const AgentTools = ({
       }
     } catch (error: any) {
       console.error(`Failed to start agent ${agent.name}:`, error);
-      alert(
-        `Failed to start ${agent.name}: ${error.message || "Unknown error"}`,
-      );
+      toast({
+        title: `Could not start ${agent.name}`,
+        description: error.message || "Unknown error",
+        variant: "destructive",
+      });
     } finally {
       setStartingAgent(null);
     }

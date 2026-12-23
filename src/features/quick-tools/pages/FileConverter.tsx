@@ -16,6 +16,7 @@
  * - Individual and batch conversion support
  */
 
+import { confirmDelete } from "@/components/ui/confirm";
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { Command, Child } from "@tauri-apps/plugin-shell";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -583,7 +584,13 @@ export const FileConverter: React.FC = () => {
     setJobs(prev => { const filtered = prev.filter(j => j.id !== id); if (selectedJobId === id) setSelectedJobId(filtered[0]?.id ?? null); return filtered; });
   };
 
-  const clearAll = () => {
+  const clearAll = async () => {
+    const confirmed = await confirmDelete({
+      title: `Clear ${jobs.length} file${jobs.length !== 1 ? "s" : ""} from the list?`,
+      description: "Running conversions stop. Files on disk are not deleted.",
+      confirmLabel: "Clear List",
+    });
+    if (!confirmed) return;
     Object.values(previewUrls).forEach(url => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
     setPreviewUrls({}); setFileMetadata({});
     childProcesses.current.forEach(child => { try { child.kill(); } catch { /* ignore */ } });
@@ -982,7 +989,7 @@ export const FileConverter: React.FC = () => {
                 <FolderOpen className="h-3.5 w-3.5" /><span className="max-w-[120px] truncate hidden sm:inline">{destinationPath ? destinationPath.split(/[/\\]/).pop() : "Source folder"}</span>
               </Button>
             </TooltipTrigger><TooltipContent>{destinationPath || "Output to same folder as source"}</TooltipContent></Tooltip>
-            {jobs.length > 0 && (<Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" onClick={clearAll} className="h-8 w-8 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent>Clear all files</TooltipContent></Tooltip>)}
+            {jobs.length > 0 && (<Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" onClick={clearAll} aria-label="Clear list" className="h-8 w-8 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent>Clear all files</TooltipContent></Tooltip>)}
           </div>
         </div>
 

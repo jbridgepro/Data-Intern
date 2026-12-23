@@ -1,3 +1,6 @@
+import { confirmDelete } from "@/components/ui/confirm";
+import { Dialog } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
 import { useState, useEffect } from 'react';
 import { Sparkles, FolderOpen, Play, StopCircle, History, Settings as SettingsIcon, BarChart3, RefreshCw, Bell, X, Cpu, Globe, Loader2, RotateCcw, AlertCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -124,13 +127,14 @@ export function AICurator() {
   });
   const [showManageServices, setShowManageServices] = useState(false);
   const [newServiceKey, setNewServiceKey] = useState('');
+  const [serviceKeyError, setServiceKeyError] = useState<string | null>(null);
   const [newServiceLabel, setNewServiceLabel] = useState('');
   const [newServicePrompt, setNewServicePrompt] = useState('');
 
   const handleCreateCustomService = () => {
     if (!newServiceKey || !newServiceLabel || !newServicePrompt) return;
     if (customServices.some(s => s.value === newServiceKey) || serviceTypeOptions.some(s => s.value === newServiceKey)) {
-      alert('This Service Type identifier already exists.');
+      setServiceKeyError('A service with this identifier already exists.');
       return;
     }
     const updated = [...customServices, { value: newServiceKey, label: newServiceLabel, prompt: newServicePrompt }];
@@ -142,7 +146,18 @@ export function AICurator() {
     setNewServicePrompt('');
   };
 
-  const handleDeleteCustomService = (key: string) => {
+  const closeApprovalGate = () => {
+    setShowApprovalGate(false);
+    setCostPreview(null);
+  };
+
+  const handleDeleteCustomService = async (key: string, label: string) => {
+    const confirmed = await confirmDelete({
+      title: `Delete "${label}"?`,
+      description: 'The service and its prompt are removed. This cannot be undone.',
+      confirmLabel: 'Delete',
+    });
+    if (!confirmed) return;
     const updated = customServices.filter(s => s.value !== key);
     setCustomServices(updated);
     localStorage.setItem('ai-curator-custom-services', JSON.stringify(updated));
@@ -514,7 +529,8 @@ export function AICurator() {
                                   variant="ghost"
                                   size="icon"
                                   className="h-6 w-6 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30 flex-shrink-0"
-                                  onClick={() => handleDeleteCustomService(cs.value)}
+                                  onClick={() => handleDeleteCustomService(cs.value, cs.label)}
+                                  aria-label={`Delete ${cs.label}`}
                                 >
                                   <X className="h-3 w-3" />
                                 </Button>
@@ -525,18 +541,19 @@ export function AICurator() {
 
                         {/* Form to Add New Service Type */}
                         <div className="space-y-2.5 pt-2 border-t">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-semibold text-muted-foreground block">Unique Identifier</label>
-                            <Input
+                          <Field label="Unique Identifier" error={serviceKeyError} className="space-y-1" labelClassName="text-[10px] font-semibold text-muted-foreground">
+                            {(control) => <Input
+                              {...control}
                               value={newServiceKey}
-                              onChange={(e) => setNewServiceKey(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
+                              onChange={(e) => { setNewServiceKey(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '')); setServiceKeyError(null); }}
                               placeholder="e.g. portrait_senior"
                               className="h-8 text-xs font-mono"
-                            />
-                          </div>
+                            />}
+                          </Field>
                           <div className="space-y-1">
-                            <label className="text-[10px] font-semibold text-muted-foreground block">Display Label</label>
+                            <label className="text-[10px] font-semibold text-muted-foreground block" htmlFor="curator-service-label">Display Label</label>
                             <Input
+                              id="curator-service-label"
                               value={newServiceLabel}
                               onChange={(e) => setNewServiceLabel(e.target.value)}
                               placeholder="e.g. Senior Portraits"
@@ -545,8 +562,9 @@ export function AICurator() {
                           </div>
 
                           <div className="space-y-1">
-                            <label className="text-[10px] font-semibold text-muted-foreground block">Curation Prompt</label>
+                            <label className="text-[10px] font-semibold text-muted-foreground block" htmlFor="curator-service-prompt">Curation Prompt</label>
                             <textarea
+                              id="curator-service-prompt"
                               value={newServicePrompt}
                               onChange={(e) => setNewServicePrompt(e.target.value)}
                               placeholder="Describe instructions for the AI on how to score and sort files..."
@@ -1137,21 +1155,33 @@ export function AICurator() {
 
       {/* Deep Review Approval Gate */}
       {showApprovalGate && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-background rounded-xl shadow-2xl w-full max-w-md p-6">
-            <div className="flex items-start gap-3 mb-4">
-              <div className="p-2 rounded-full bg-amber-100 dark:bg-amber-900/30 shrink-0">
-                <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-base">Confirm Deep AI Review</h3>
-                <p className="text-sm text-muted-foreground mt-1">
-                  This mode sends each image to an AI model for analysis. Review the estimated cost before proceeding.
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-lg border bg-muted/40 p-4 mb-5 space-y-3">
+        <Dialog
+          title={
+            <>
+              <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+              Confirm Deep AI Review
+            </>
+          }
+          description="This mode sends each image to an AI model for analysis. Review the estimated cost before proceeding."
+          onClose={closeApprovalGate}
+          className="max-w-md"
+          footer={
+            <>
+              <Button variant="outline" onClick={closeApprovalGate}>
+                Cancel
+              </Button>
+              <Button
+                className="bg-amber-700 hover:bg-amber-800 text-white"
+                disabled={costPreviewLoading}
+                onClick={handleConfirmStart}
+              >
+                <Play className="h-4 w-4 mr-1.5" />
+                Proceed with Deep Review
+              </Button>
+            </>
+          }
+        >
+            <div className="rounded-lg border bg-muted/40 p-4 space-y-3">
               {costPreviewLoading ? (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1183,22 +1213,7 @@ export function AICurator() {
                 <p className="text-sm text-muted-foreground">Could not estimate cost — directory may be inaccessible.</p>
               )}
             </div>
-
-            <div className="flex gap-3 justify-end">
-              <Button variant="outline" onClick={() => { setShowApprovalGate(false); setCostPreview(null); }}>
-                Cancel
-              </Button>
-              <Button
-                className="bg-amber-600 hover:bg-amber-700 text-white"
-                disabled={costPreviewLoading}
-                onClick={handleConfirmStart}
-              >
-                <Play className="h-4 w-4 mr-1.5" />
-                Proceed with Deep Review
-              </Button>
-            </div>
-          </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );

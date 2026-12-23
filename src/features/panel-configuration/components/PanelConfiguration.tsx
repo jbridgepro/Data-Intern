@@ -5,6 +5,7 @@
  * Provides interface similar to Cursor/Antigravity for configuring panels, sidebars, and layout
  */
 
+import { confirmDelete } from "@/components/ui/confirm";
 import { useState, useEffect } from "react";
 import {
   Layout,
@@ -236,9 +237,14 @@ export const PanelConfiguration = ({
                         aria-label={`Delete "${customMode.name}" view mode`}
                         title={`Delete "${customMode.name}" view mode`}
                         type="button"
-                        onClick={(e) => {
+                        onClick={async (e) => {
                           e.stopPropagation();
-                          deleteCustomViewMode(customMode.id);
+                          const confirmed = await confirmDelete({
+                            title: `Delete "${customMode.name}"?`,
+                            description: "This view mode is removed. This cannot be undone.",
+                            confirmLabel: "Delete",
+                          });
+                          if (confirmed) deleteCustomViewMode(customMode.id);
                         }}
                         className="absolute top-2 right-2 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-100 dark:hover:bg-red-900/30 text-red-500 transition-all"
                       >

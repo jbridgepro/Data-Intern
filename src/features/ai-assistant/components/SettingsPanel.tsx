@@ -4,6 +4,7 @@
  * Component for AI Assistant settings and configuration.
  */
 
+import { confirmDelete } from "@/components/ui/confirm";
 import { useState, useEffect } from "react";
 import {
   X,
@@ -272,7 +273,14 @@ export const SettingsPanel = ({
   }, []);
 
   // Handle clearing history
-  const handleClearOperationHistory = () => {
+  const handleClearOperationHistory = async () => {
+    const confirmed = await confirmDelete({
+      title: "Clear operation history?",
+      description:
+        "All recorded operations are deleted, so earlier changes can no longer be undone.",
+      confirmLabel: "Clear History",
+    });
+    if (!confirmed) return;
     operationHistory.clearHistory();
     setHistoryStats({ undoCount: 0, redoCount: 0, total: 0 });
   };
@@ -308,7 +316,13 @@ export const SettingsPanel = ({
   }, []);
 
   // Handle clearing audit logs
-  const handleClearAuditLogs = () => {
+  const handleClearAuditLogs = async () => {
+    const confirmed = await confirmDelete({
+      title: "Clear audit logs?",
+      description: "All log entries are deleted. This cannot be undone.",
+      confirmLabel: "Clear Logs",
+    });
+    if (!confirmed) return;
     auditLogger.clearLogs();
     setAuditStats({ totalEntries: 0, errorCount: 0, successRate: 100 });
   };

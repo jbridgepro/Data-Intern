@@ -5,6 +5,7 @@
  * Displays operation logs with filtering, search, and export capabilities.
  */
 
+import { confirmDelete } from "@/components/ui/confirm";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   FileText,
@@ -101,7 +102,6 @@ export const AuditLogPanel = ({
   >("all");
   const [showOnlyErrors, setShowOnlyErrors] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const [showClearConfirm, setShowClearConfirm] = useState(false);
 
   // Load logs and subscribe to changes
   useEffect(() => {
@@ -172,11 +172,16 @@ export const AuditLogPanel = ({
   }, []);
 
   // Handle clear logs
-  const handleClearLogs = useCallback(() => {
+  const handleClearLogs = useCallback(async () => {
+    const confirmed = await confirmDelete({
+      title: "Clear audit logs?",
+      description: "All log entries are deleted. This cannot be undone.",
+      confirmLabel: "Clear Logs",
+    });
+    if (!confirmed) return;
     auditLogger.clearLogs();
     setLogs([]);
     setStats(auditLogger.getStats());
-    setShowClearConfirm(false);
   }, []);
 
   // Get icon for log category
@@ -579,7 +584,8 @@ export const AuditLogPanel = ({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => setShowClearConfirm(true)}
+                    onClick={handleClearLogs}
+                    aria-label="Clear all logs"
                     className="text-red-600 hover:text-red-700"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -591,30 +597,6 @@ export const AuditLogPanel = ({
           </div>
         </CardContent>
       </Card>
-
-      {/* Clear Confirmation Dialog */}
-      {showClearConfirm && (
-        <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-slate-800 rounded-lg p-6 m-4 max-w-sm shadow-xl">
-            <h3 className="text-lg font-semibold mb-2">Clear Audit Logs?</h3>
-            <p className="text-sm text-muted-foreground mb-4">
-              This will permanently delete all {stats?.totalEntries || 0} log
-              entries. This action cannot be undone.
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setShowClearConfirm(false)}
-              >
-                Cancel
-              </Button>
-              <Button variant="destructive" onClick={handleClearLogs}>
-                Clear Logs
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

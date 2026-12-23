@@ -8,8 +8,10 @@
  * list_workflows and run_workflow see them too.
  */
 
+import { confirmDelete } from '@/components/ui/confirm';
+import { Dialog } from '@/components/ui/dialog';
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
-import { ask, open as openDialog } from '@tauri-apps/plugin-dialog';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import {
   ArrowDown, ArrowUp, Check, CircleAlert, FolderOpen, History, Loader2, Play, Plus, RotateCcw, Sparkles, Trash2, Workflow as WorkflowIcon, X, Zap,
 } from 'lucide-react';
@@ -144,7 +146,7 @@ export function Automations() {
 
   const remove = async () => {
     if (!selectedId || !draft) return;
-    const sure = await ask(`Delete “${draft.name}” and its run history? This can't be undone.`, { title: 'Delete automation', kind: 'warning', okLabel: 'Delete', cancelLabel: 'Keep it' });
+    const sure = await confirmDelete({ title: `Delete “${draft.name}”?`, description: "Its run history is deleted too. This can't be undone.", confirmLabel: 'Delete', cancelLabel: 'Keep it' });
     if (!sure) return;
     workflowManager.deleteWorkflow(selectedId);
     setSelectedId(null);
@@ -608,12 +610,7 @@ function ToolPicker({ onPick, onClose }: { onPick: (tool: string) => void; onClo
   const [q, setQ] = useState('');
   const tools = stepTools().filter(t => q.trim().toLowerCase().split(/\s+/).every(w => `${t.name} ${t.description} ${t.category ?? ''}`.toLowerCase().includes(w)));
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose} onKeyDown={e => e.key === 'Escape' && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Add a step" className="w-[34rem] max-h-[70vh] flex flex-col rounded-lg border bg-background p-4 shadow-lg" onClick={e => e.stopPropagation()}>
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-medium">Add a step</h2>
-          <Button size="icon" variant="ghost" onClick={onClose} aria-label="Close"><X aria-hidden /></Button>
-        </div>
+    <Dialog title="Add a step" onClose={onClose} className="max-w-[34rem]" bodyClassName="flex flex-col">
         <Input autoFocus value={q} onChange={e => setQ(e.target.value)} aria-label="Find a tool" placeholder="What should this step do? e.g. copy, rename, duplicates" />
         <ul className="mt-2 flex-1 overflow-auto space-y-1" aria-label="Tools">
           {tools.map(t => (
@@ -626,8 +623,7 @@ function ToolPicker({ onPick, onClose }: { onPick: (tool: string) => void; onClo
           ))}
           {tools.length === 0 && <li className="p-2 text-sm text-muted-foreground">No tool matches.</li>}
         </ul>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 

@@ -6,10 +6,12 @@
  * - Per-tool approval grants & automation access
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
-import { Bot, FolderPlus, Trash2, X } from 'lucide-react';
+import { Bot, FolderPlus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { Field, focusFirstInvalid } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -48,6 +50,8 @@ const KEY_TOOLS = [
 
 export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfileDialogProps) {
   const [connections, setConnections] = useState<AiConnectionSummary[]>([]);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [name, setName] = useState(initialBot?.name ?? '');
   const [description, setDescription] = useState(initialBot?.description ?? '');
   const [aiConnectionId, setAiConnectionId] = useState(initialBot?.aiConnectionId ?? '');
@@ -69,6 +73,7 @@ export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfi
   useEffect(() => {
     if (!open) return;
     void aiConnectionService.refresh().then(setConnections);
+    setNameError(null);
     setName(initialBot?.name ?? '');
     setDescription(initialBot?.description ?? '');
     setAiConnectionId(initialBot?.aiConnectionId ?? '');
@@ -99,35 +104,74 @@ export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfi
 
   if (!open) return null;
 
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setNameError('Enter a name for this Bot.');
+      focusFirstInvalid(formRef.current);
+      return;
+    }
+    onSave({
+      name: name.trim(),
+      description: description.trim(),
+      aiConnectionId: aiConnectionId || undefined,
+      model: model.trim() || undefined,
+      thinkingEffort,
+      standingInstructions: standingInstructions.trim() || undefined,
+      allowAutomations,
+      canDelegate,
+      memoryEnabled,
+      contextPaths,
+      toolGrants,
+    });
+    onClose();
+  };
+
   const setGrant = (tool: string, decision: ToolGrantDecision) => {
     setToolGrants((prev) => ({ ...prev, [tool]: decision }));
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-lg rounded-xl border border-border bg-card text-card-foreground shadow-xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-border p-4">
-          <div className="flex items-center gap-2">
-            <Bot className="h-5 w-5 text-primary" />
-            <h2 className="font-semibold text-base text-foreground">
-              {initialBot ? `Configure ${initialBot.name}` : 'Create New Bot'}
-            </h2>
-          </div>
-          <Button size="icon" variant="ghost" onClick={onClose}>
-            <X className="h-4 w-4" />
+    <Dialog
+      title={
+        <>
+          <Bot className="h-5 w-5 text-primary" />
+          {initialBot ? `Configure ${initialBot.name}` : 'Create New Bot'}
+        </>
+      }
+      onClose={onClose}
+      closeOnBackdrop={false}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
           </Button>
-        </div>
-
-        <div className="p-4 space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="bot-name">Bot Name</Label>
-            <Input
-              id="bot-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Media Archivist"
-            />
-          </div>
+          <Button type="submit" form="bot-profile-form">
+            Save Bot
+          </Button>
+        </>
+      }
+    >
+        <form
+          id="bot-profile-form"
+          ref={formRef}
+          noValidate
+          onSubmit={handleSubmit}
+          className="space-y-4"
+        >
+          <Field label="Bot Name" error={nameError}>
+            {(control) => (
+              <Input
+                {...control}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setNameError(null);
+                }}
+                placeholder="e.g. Media Archivist"
+              />
+            )}
+          </Field>
 
           <div className="space-y-1.5">
             <Label htmlFor="bot-desc">Role / Description</Label>
@@ -199,7 +243,7 @@ export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfi
                 Allow this Bot to create, schedule, and run workflows.
               </div>
             </div>
-            <Switch checked={allowAutomations} onCheckedChange={setAllowAutomations} />
+            <Switch checked={allowAutomations} onCheckedChange={setAllowAutomations} aria-label="Automations Access" />
           </div>
 
           <div className="flex items-center justify-between rounded-lg border border-border p-3">
@@ -209,7 +253,7 @@ export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfi
                 Allow this Bot to act as a Manager and delegate subtasks to specialist Bots.
               </div>
             </div>
-            <Switch checked={canDelegate} onCheckedChange={setCanDelegate} />
+            <Switch checked={canDelegate} onCheckedChange={setCanDelegate} aria-label="Multi-Bot Delegation" />
           </div>
 
           <div className="flex items-center justify-between rounded-lg border border-border p-3">
@@ -219,12 +263,12 @@ export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfi
                 Inherit workspace rules and save learned preferences across sessions.
               </div>
             </div>
-            <Switch checked={memoryEnabled} onCheckedChange={setMemoryEnabled} />
+            <Switch checked={memoryEnabled} onCheckedChange={setMemoryEnabled} aria-label="Shared Workspace Memory" />
           </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label>Project Context Container</Label>
+              <p className="text-sm font-medium">Project Context Container</p>
               <Button type="button" size="sm" variant="outline" onClick={() => void addContextFile()} className="h-7 gap-1 text-xs">
                 <FolderPlus className="h-3.5 w-3.5" />
                 Pin Files
@@ -244,6 +288,7 @@ export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfi
                       size="icon"
                       variant="ghost"
                       className="h-6 w-6 shrink-0"
+                      aria-label={`Unpin ${p}`}
                       onClick={() => setContextPaths((prev) => prev.filter((x) => x !== p))}
                     >
                       <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
@@ -255,7 +300,7 @@ export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfi
           </div>
 
           <div className="space-y-2">
-            <Label>Tool Approval Policy</Label>
+            <p className="text-sm font-medium">Tool Approval Policy</p>
             <div className="space-y-1.5 rounded-lg border border-border p-2.5">
               {KEY_TOOLS.map((tool) => {
                 const val = toolGrants[tool] ?? 'ask';
@@ -263,6 +308,7 @@ export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfi
                   <div key={tool} className="flex items-center justify-between gap-2 text-xs">
                     <code className="font-mono text-foreground">{tool}</code>
                     <select
+                      aria-label={`Approval for ${tool}`}
                       value={val}
                       onChange={(e) => setGrant(tool, e.target.value as ToolGrantDecision)}
                       className="h-7 rounded border border-input bg-background px-2 text-xs text-foreground"
@@ -276,35 +322,7 @@ export function BotProfileDialog({ open, initialBot, onClose, onSave }: BotProfi
               })}
             </div>
           </div>
-        </div>
-
-        <div className="flex justify-end gap-2 border-t border-border p-4">
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            disabled={!name.trim()}
-            onClick={() => {
-              onSave({
-                name: name.trim(),
-                description: description.trim(),
-                aiConnectionId: aiConnectionId || undefined,
-                model: model.trim() || undefined,
-                thinkingEffort,
-                standingInstructions: standingInstructions.trim() || undefined,
-                allowAutomations,
-                canDelegate,
-                memoryEnabled,
-                contextPaths,
-                toolGrants,
-              });
-              onClose();
-            }}
-          >
-            Save Bot
-          </Button>
-        </div>
-      </div>
-    </div>
+        </form>
+    </Dialog>
   );
 }

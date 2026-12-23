@@ -9,7 +9,6 @@
 
 import { useState } from "react";
 import {
-  Card,
   CardContent,
   CardHeader,
   CardTitle,
@@ -17,7 +16,8 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { confirmDelete } from "@/components/ui/confirm";
+import { Dialog } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Command } from "@tauri-apps/plugin-shell";
 import { remove } from "@tauri-apps/plugin-fs";
@@ -100,13 +100,12 @@ export const SkillDetailDialog = ({
     "/Users/koo1j/.nvm/versions/node/v22.22.0/bin/clawdbot";
 
   const handleDelete = async () => {
-    if (
-      !confirm(
-        `Are you sure you want to delete "${skill.name}"? This action cannot be undone.`,
-      )
-    ) {
-      return;
-    }
+    const confirmed = await confirmDelete({
+      title: `Delete "${skill.name}"?`,
+      description: "The skill's folder is removed. This cannot be undone.",
+      confirmLabel: "Delete",
+    });
+    if (!confirmed) return;
 
     setIsDeleting(true);
     try {
@@ -245,8 +244,13 @@ export const SkillDetailDialog = ({
   const hasMissingDeps = skill.status === "missing_dependency";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <Card className="w-full max-w-2xl max-h-[90vh] flex flex-col m-4">
+    <Dialog
+      title={skill.name}
+      onClose={onClose}
+      hideHeader
+      className="max-w-2xl"
+      bodyClassName="flex flex-col overflow-hidden p-0"
+    >
         <CardHeader className="shrink-0 pb-4">
           <div className="flex items-start justify-between">
             <div className="flex items-start gap-3 flex-1">
@@ -293,6 +297,7 @@ export const SkillDetailDialog = ({
               size="icon"
               onClick={onClose}
               className="shrink-0"
+              aria-label="Close"
             >
               <X className="h-4 w-4" />
             </Button>
@@ -308,7 +313,7 @@ export const SkillDetailDialog = ({
 
         <Separator />
 
-        <ScrollArea className="flex-1 min-h-0 px-6">
+        <div className="flex-1 min-h-0 overflow-y-auto px-6">
           <CardContent className="pt-6 space-y-6">
             {/* Status Information */}
             <div>
@@ -531,7 +536,7 @@ export const SkillDetailDialog = ({
               </>
             )}
           </CardContent>
-        </ScrollArea>
+        </div>
 
         <Separator />
 
@@ -594,7 +599,6 @@ export const SkillDetailDialog = ({
             </div>
           </div>
         </CardContent>
-      </Card>
-    </div>
+    </Dialog>
   );
 };

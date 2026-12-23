@@ -54,6 +54,7 @@ import {
   type MemoryCategory,
   type MemoryScope,
 } from './services/botMemoryStore';
+import { confirmDelete } from '@/components/ui/confirm';
 import { BotProfileDialog } from './components/BotProfileDialog';
 import { ApprovalCard } from '../ai-assistant/components/ApprovalCard';
 import type { AgentConfig, BotApprovalRequest } from './types';
@@ -478,7 +479,15 @@ export function BotCommandCenter() {
                           <Button
                             size="icon"
                             variant="ghost"
-                            onClick={() => missionStore.remove(m.id)}
+                            aria-label="Delete mission"
+                            onClick={async () => {
+                              const confirmed = await confirmDelete({
+                                title: 'Delete this mission?',
+                                description: 'Its milestones and progress are removed. This cannot be undone.',
+                                confirmLabel: 'Delete',
+                              });
+                              if (confirmed) missionStore.remove(m.id);
+                            }}
                           >
                             <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
                           </Button>
@@ -797,7 +806,15 @@ export function BotCommandCenter() {
                             size="icon"
                             variant="ghost"
                             className="h-6 w-6"
-                            onClick={() => botMemoryStore.remove(m.id)}
+                            aria-label="Delete memory"
+                            onClick={async () => {
+                              const confirmed = await confirmDelete({
+                                title: 'Delete this memory?',
+                                description: 'Bots will no longer use it. This cannot be undone.',
+                                confirmLabel: 'Delete',
+                              });
+                              if (confirmed) botMemoryStore.remove(m.id);
+                            }}
                           >
                             <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
                           </Button>

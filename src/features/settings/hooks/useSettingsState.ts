@@ -5,6 +5,7 @@
  * localStorage persistence, and related handlers into one hook.
  */
 
+import { confirmAction } from "@/components/ui/confirm";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
     applyThemePreferences,
@@ -518,12 +519,13 @@ export function useSettingsState(themeMode: "light" | "dark") {
         input.click();
     }, [showToast]);
 
-    const handleResetDefaults = useCallback(() => {
-        if (
-            confirm(
-                "Are you sure you want to reset all settings to defaults? This cannot be undone.",
-            )
-        ) {
+    const handleResetDefaults = useCallback(async () => {
+        const confirmed = await confirmAction({
+            title: "Reset all settings?",
+            description: "Every setting goes back to its default. This cannot be undone.",
+            confirmLabel: "Reset Settings",
+        });
+        if (confirmed) {
             const settingsKeys = [
                 "notifications-enabled", "auto-save-enabled", "confirm-before-delete",
                 "default-view-mode", "language",

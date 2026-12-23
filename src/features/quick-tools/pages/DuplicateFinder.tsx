@@ -9,6 +9,7 @@
  * - Safe Move-to-Trash with confirmation dialog and Reveal in Folder
  */
 
+import { confirmDelete } from "@/components/ui/confirm";
 import React, { useState, useRef, useMemo, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -72,7 +73,6 @@ export const DuplicateFinder: React.FC = () => {
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [showTrashConfirm, setShowTrashConfirm] = useState(false);
   const [trashing, setTrashing] = useState(false);
 
   const activeScanIdRef = useRef<string | null>(null);
@@ -189,8 +189,14 @@ export const DuplicateFinder: React.FC = () => {
 
   const handleTrashSelected = async () => {
     if (selectedPaths.size === 0) return;
+    const files = `${selectedPaths.size} file${selectedPaths.size !== 1 ? "s" : ""}`;
+    const confirmed = await confirmDelete({
+      title: `Move ${files} to Trash?`,
+      description: `This frees ${formatBytes(selectedBytes)}. You can still get them back from your system Trash.`,
+      confirmLabel: "Move to Trash",
+    });
+    if (!confirmed) return;
     setTrashing(true);
-    setShowTrashConfirm(false);
     try {
       const paths = Array.from(selectedPaths);
       const count = await invoke<number>("trash_duplicate_files", { paths });
@@ -422,7 +428,7 @@ export const DuplicateFinder: React.FC = () => {
               size="sm"
               className="h-7 text-xs gap-1.5 ml-1"
               disabled={selectedPaths.size === 0 || trashing}
-              onClick={() => setShowTrashConfirm(true)}
+              onClick={handleTrashSelected}
             >
               <Trash2 className="h-3.5 w-3.5" />
               Trash Selected ({selectedPaths.size} • {formatBytes(selectedBytes)})
@@ -521,49 +527,6 @@ export const DuplicateFinder: React.FC = () => {
           ))
         )}
       </div>
-
-      {/* Trash Confirmation Dialog */}
-      {showTrashConfirm && (
-        <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
-          onClick={() => setShowTrashConfirm(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="trash-dup-title"
-            onClick={(e) => e.stopPropagation()}
-            className="bg-card text-card-foreground border border-border rounded-xl shadow-2xl p-5 max-w-md w-full space-y-4"
-          >
-            <h3 id="trash-dup-title" className="text-base font-semibold">
-              Move {selectedPaths.size} file{selectedPaths.size !== 1 ? "s" : ""} to Trash?
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              This will move <strong>{selectedPaths.size}</strong> selected duplicate
-              file{selectedPaths.size !== 1 ? "s" : ""} ({formatBytes(selectedBytes)}) to
-              your system Trash so they can still be recovered if needed.
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setShowTrashConfirm(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={handleTrashSelected}
-              >
-                Move to Trash
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

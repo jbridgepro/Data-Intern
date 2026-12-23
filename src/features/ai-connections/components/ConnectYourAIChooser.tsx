@@ -4,6 +4,7 @@
  * named endpoint presets (Gemini, OpenRouter, Ollama, etc.), and custom OpenAI-compatible endpoints.
  */
 
+import { confirmDelete } from '@/components/ui/confirm';
 import { useEffect, useState } from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import {
@@ -270,7 +271,14 @@ export function ConnectYourAIChooser() {
                       size="icon"
                       variant="ghost"
                       aria-label={`Remove ${conn.name}`}
-                      onClick={() => void aiConnectionService.deleteConnection(conn.id)}
+                      onClick={async () => {
+                        const confirmed = await confirmDelete({
+                          title: `Remove ${conn.name}?`,
+                          description: 'You will need to sign in or enter its key again to use it.',
+                          confirmLabel: 'Remove',
+                        });
+                        if (confirmed) void aiConnectionService.deleteConnection(conn.id);
+                      }}
                     >
                       <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
                     </Button>

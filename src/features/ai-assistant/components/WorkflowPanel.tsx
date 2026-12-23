@@ -5,6 +5,7 @@
  * Displays workflow library, execution status, and template management.
  */
 
+import { confirmDelete } from "@/components/ui/confirm";
 import { useState, useEffect, useCallback } from "react";
 import {
   Play,
@@ -112,9 +113,6 @@ export const WorkflowPanel = ({
     {},
   );
   const [isExecuting, setIsExecuting] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(
-    null,
-  );
 
   // Load workflows and subscribe to changes
   useEffect(() => {
@@ -247,12 +245,17 @@ export const WorkflowPanel = ({
 
   // Handle delete
   const handleDelete = useCallback(
-    (id: string) => {
+    async (id: string) => {
+      const confirmed = await confirmDelete({
+        title: "Delete this workflow?",
+        description: "This cannot be undone.",
+        confirmLabel: "Delete",
+      });
+      if (!confirmed) return;
       workflowManager.deleteWorkflow(id);
       if (selectedWorkflow?.id === id) {
         setSelectedWorkflow(null);
       }
-      setShowDeleteConfirm(null);
     },
     [selectedWorkflow],
   );
@@ -594,9 +597,8 @@ export const WorkflowPanel = ({
                               variant="ghost"
                               size="icon"
                               className="h-8 w-8 text-red-600"
-                              onClick={() =>
-                                setShowDeleteConfirm(selectedWorkflow.id)
-                              }
+                              aria-label="Delete workflow"
+                              onClick={() => handleDelete(selectedWorkflow.id)}
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -795,33 +797,6 @@ export const WorkflowPanel = ({
           </ScrollArea>
         </CardContent>
       </Card>
-
-      {/* Delete Confirmation Dialog */}
-      {showDeleteConfirm && (
-        <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-slate-800 rounded-lg p-6 m-4 max-w-sm shadow-xl">
-            <h3 className="text-lg font-semibold mb-2">Delete Workflow?</h3>
-            <p className="text-sm text-muted-foreground mb-4">
-              This will permanently delete this workflow. This action cannot be
-              undone.
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setShowDeleteConfirm(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={() => handleDelete(showDeleteConfirm)}
-              >
-                Delete
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
