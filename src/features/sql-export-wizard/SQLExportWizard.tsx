@@ -6,6 +6,7 @@
  * Layout: step-based flow, collapsible sections, compact context bar for reactive desktop.
  */
 
+import { toastUndo } from "@/components/ui/use-toast";
 import { useEffect, useMemo, useState } from "react";
 import { formatFileSize as formatBytesLabel } from "@/lib/formatBytes";
 import {
@@ -38,7 +39,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { clearActivityEntries, getActivityEntries } from "./utils/storage";
+import { clearActivityEntries, saveActivityEntries, getActivityEntries } from "./utils/storage";
 import { cn } from "@/lib/utils";
 
 type OperationMode = "export" | "import" | "query";
@@ -163,8 +164,14 @@ export function SQLExportWizard() {
   };
 
   const handleClearTimeline = () => {
+    const removed = getActivityEntries();
     clearActivityEntries();
     setActivityEntries([]);
+    if (removed.length === 0) return;
+    toastUndo("Timeline cleared", () => {
+      saveActivityEntries([...getActivityEntries(), ...removed].slice(0, 50));
+      setActivityEntries(getActivityEntries());
+    });
   };
 
   const filteredActivityEntries =

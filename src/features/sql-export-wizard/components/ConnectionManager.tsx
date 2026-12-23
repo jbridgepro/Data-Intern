@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { toast } from "@/components/ui/use-toast";
 import { ConnectionDialog } from "./ConnectionDialog";
 import { SavedConnectionsDialog } from "./SavedConnectionsDialog";
 import { cn } from "@/lib/utils";
@@ -119,13 +120,18 @@ export function ConnectionManager({
     }
   };
 
-  const handleConnectionSaved = (saved?: DatabaseConnection) => {
+  const handleConnectionSaved = (
+    saved: DatabaseConnection,
+    connect: boolean,
+  ) => {
     loadConnections();
-    if (saved) {
+    if (connect) {
       onConnectionChange(saved);
       const db = saved.database || saved.defaultDatabase || "";
       setSelectedDatabase(db);
       onDatabaseChange?.(db);
+    } else {
+      toast({ title: `Saved "${saved.name}"`, variant: "success" });
     }
     setShowConnectionDialog(false);
   };
@@ -201,7 +207,7 @@ export function ConnectionManager({
               );
             }}
           >
-            <SelectTrigger className="flex-1">
+            <SelectTrigger className="flex-1" aria-label="Connection">
               <SelectValue placeholder="Select a connection" />
             </SelectTrigger>
             <SelectContent>
@@ -223,6 +229,7 @@ export function ConnectionManager({
             variant="outline"
             size="sm"
             onClick={() => setShowConnectionDialog(true)}
+            aria-label="New connection"
             className="h-9"
           >
             <Plus className="h-4 w-4" />
@@ -261,7 +268,7 @@ export function ConnectionManager({
               value={selectedDatabase}
               onValueChange={handleDatabaseChange}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Database">
                 <SelectValue placeholder="Select Database" />
               </SelectTrigger>
               <SelectContent>

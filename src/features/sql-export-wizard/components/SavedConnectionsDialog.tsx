@@ -7,7 +7,6 @@
 
 import { useState } from "react";
 import {
-  X,
   Edit,
   Trash2,
   Copy,
@@ -22,6 +21,8 @@ import {
   saveConnection,
 } from "../utils/storage";
 import { Button } from "@/components/ui/button";
+import { confirmDelete } from "@/components/ui/confirm";
+import { Dialog } from "@/components/ui/dialog";
 import { ConnectionDialog } from "./ConnectionDialog";
 import { cn } from "@/lib/utils";
 
@@ -42,12 +43,17 @@ export function SavedConnectionsDialog({
     useState<DatabaseConnection | null>(null);
   const [showConnectionDialog, setShowConnectionDialog] = useState(false);
 
-  const handleDelete = (connectionId: string) => {
-    if (confirm("Are you sure you want to delete this connection?")) {
-      deleteConnection(connectionId);
-      setConnections(getConnections());
-      onConnectionsUpdated?.();
-    }
+  const handleDelete = async (connection: DatabaseConnection) => {
+    const confirmed = await confirmDelete({
+      title: `Delete "${connection.name}"?`,
+      description:
+        "The connection and its saved password are removed. The database itself is not touched.",
+      confirmLabel: "Delete",
+    });
+    if (!confirmed) return;
+    deleteConnection(connection.id);
+    setConnections(getConnections());
+    onConnectionsUpdated?.();
   };
 
   const handleDuplicate = (connection: DatabaseConnection) => {
@@ -67,11 +73,15 @@ export function SavedConnectionsDialog({
     setShowConnectionDialog(true);
   };
 
-  const handleConnectionSaved = () => {
+  const handleConnectionSaved = (
+    saved: DatabaseConnection,
+    connect: boolean,
+  ) => {
     setConnections(getConnections());
     setShowConnectionDialog(false);
     setEditingConnection(null);
     onConnectionsUpdated?.();
+    if (connect) onConnectionSelect(saved);
   };
 
   const getStatusIcon = (connection: DatabaseConnection) => {
@@ -82,8 +92,9 @@ export function SavedConnectionsDialog({
     );
   };
 
-  const formatLastConnected = (date?: Date) => {
-    if (!date) return "Never";
+  const formatLastConnected = (value: Date) => {
+    // Comes back from storage as text
+    const date = new Date(value);
     const now = new Date();
     const diff = now.getTime() - date.getTime();
     const minutes = Math.floor(diff / 60000);
@@ -98,20 +109,26 @@ export function SavedConnectionsDialog({
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-        <div className="bg-white dark:bg-slate-900 rounded-lg shadow-xl max-w-2xl w-full max-h-[80vh] overflow-hidden flex flex-col">
-          {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-slate-200 dark:border-slate-800">
-            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-              📚 SAVED CONNECTIONS
-            </h2>
-            <Button variant="ghost" size="sm" onClick={onClose}>
-              <X className="h-4 w-4" />
+      <Dialog
+        title="Saved Connections"
+        onClose={onClose}
+        className="max-w-2xl"
+        bodyClassName="space-y-3"
+        footer={
+          <>
+            <Button
+              className="mr-auto"
+              onClick={() => setShowConnectionDialog(true)}
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              New Connection
             </Button>
-          </div>
-
-          {/* Connections List */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-3">
+            <Button variant="outline" onClick={onClose}>
+              Close
+            </Button>
+          </>
+        }
+      >
             {connections.length === 0 ? (
               <div className="text-center py-12 text-slate-500 dark:text-slate-400">
                 <p className="mb-4">No saved connections</p>
@@ -144,7 +161,7 @@ export function SavedConnectionsDialog({
                           {conn.port && `:${conn.port}`}
                         </p>
                         <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">
-                          {conn.serverType === "mssql" && "SQL Server 2022"}
+                          {conn.serverType === "mssql" && "SQL Server"}
                           {conn.serverType === "azure-sql" &&
                             "Azure SQL Database"}
                           {conn.serverType === "mysql" && "MySQL / MariaDB"}
@@ -170,6 +187,7 @@ export function SavedConnectionsDialog({
                       variant="outline"
                       size="sm"
                       onClick={() => handleEdit(conn)}
+                      aria-label={`Edit ${conn.name}`}
                     >
                       <Edit className="h-3 w-3" />
                     </Button>
@@ -177,13 +195,15 @@ export function SavedConnectionsDialog({
                       variant="outline"
                       size="sm"
                       onClick={() => handleDuplicate(conn)}
+                      aria-label={`Duplicate ${conn.name}`}
                     >
                       <Copy className="h-3 w-3" />
                     </Button>
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleDelete(conn.id)}
+                      onClick={() => handleDelete(conn)}
+                      aria-label={`Delete ${conn.name}`}
                       className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
                     >
                       <Trash2 className="h-3 w-3" />
@@ -192,20 +212,7 @@ export function SavedConnectionsDialog({
                 </div>
               ))
             )}
-          </div>
-
-          {/* Footer */}
-          <div className="flex items-center justify-between p-6 border-t border-slate-200 dark:border-slate-800">
-            <Button onClick={() => setShowConnectionDialog(true)}>
-              <Plus className="h-4 w-4 mr-2" />
-              New Connection
-            </Button>
-            <Button variant="outline" onClick={onClose}>
-              Close
-            </Button>
-          </div>
-        </div>
-      </div>
+      </Dialog>
 
       {/* Connection Dialog for Editing */}
       {showConnectionDialog && (

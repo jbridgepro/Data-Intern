@@ -39,6 +39,7 @@ import {
 } from "../utils/storage";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
+import { toastUndo } from "@/components/ui/use-toast";
 
 interface ImportPanelProps {
   connection: DatabaseConnection | null;
@@ -143,8 +144,14 @@ export function ImportPanel({
   };
 
   const handleDeletePreset = (presetId: string) => {
+    const removed = presets.find((p) => p.id === presetId);
     deleteImportTemplate(presetId);
     loadPresets();
+    if (!removed) return;
+    toastUndo(`Deleted "${removed.name}"`, () => {
+      saveImportTemplate(removed);
+      loadPresets();
+    });
   };
 
   const steps = [

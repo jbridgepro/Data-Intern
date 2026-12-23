@@ -147,6 +147,10 @@ export function addActivityEntry(
   return next;
 }
 
+export function saveActivityEntries(entries: ActivityEntry[]): void {
+  localStorage.setItem(STORAGE_KEYS.ACTIVITY, JSON.stringify(entries));
+}
+
 export function clearActivityEntries(): void {
   localStorage.removeItem(STORAGE_KEYS.ACTIVITY);
 }

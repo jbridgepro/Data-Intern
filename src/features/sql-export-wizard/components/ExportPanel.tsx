@@ -49,6 +49,7 @@ import {
   addActivityEntry,
 } from "../utils/storage";
 import { cn } from "@/lib/utils";
+import { toastUndo } from "@/components/ui/use-toast";
 
 interface ExportPanelProps {
   connection: DatabaseConnection | null;
@@ -160,8 +161,14 @@ export function ExportPanel({
   };
 
   const handleDeletePreset = (presetId: string) => {
+    const removed = presets.find((p) => p.id === presetId);
     deleteTemplate(presetId);
     loadPresets();
+    if (!removed) return;
+    toastUndo(`Deleted "${removed.name}"`, () => {
+      saveTemplate(removed);
+      loadPresets();
+    });
   };
 
   const steps = [
