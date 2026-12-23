@@ -1,6 +1,6 @@
 # Micro-interaction improvements: task list
 
-Details, acceptance criteria and evidence: [plan.md](plan.md). Phase 1 is built; waiting for review.
+Details, acceptance criteria and evidence: [plan.md](plan.md). Phases 1 and 2 are built; waiting for review.
 
 ## Phase 1: stop losing data and misreporting
 - [x] T1 Safe shortcuts: Ctrl/Cmd+C copies, B only toggles the sidebar, search text persists (S)
@@ -9,13 +9,13 @@ Details, acceptance criteria and evidence: [plan.md](plan.md). Phase 1 is built;
 - [ ] **Checkpoint 1:** no path reports success on failure; human review (built and checked in Chromium with a simulated file system; still to check: packaged macOS and Windows builds)
 
 ## Phase 2: dialogs and forms
-- [ ] T5 Dialog primitive, used by the tool info sheet (M)
-- [ ] T3 Conflict prompt for copy/move (M, after T2 and T5). Restore the "Ask" option, and make the Settings > File Copy default apply (nothing reads it today)
-- [ ] T6 SQL connection form (M, after T5)
-- [ ] T8 Consistent delete confirmation and undo (M, after T4 and T5)
-- [ ] T9 Migrate remaining dialogs, one feature at a time (L, after T5)
-- [ ] T10 Folder and file creation validation (M, after T6)
-- [ ] **Checkpoint 2:** three core flows completed by keyboard only; human review
+- [x] T5 Dialog primitive, used by the tool info sheet (M)
+- [x] T3 Conflict prompt for copy/move (M, after T2 and T5). "Ask" is back, and the Settings > File Copy default applies until a choice is made on the page
+- [x] T6 SQL connection form (M, after T5)
+- [x] T8 Consistent delete confirmation and undo (M, after T4 and T5)
+- [x] T9 Migrate remaining dialogs, one feature at a time (L, after T5)
+- [x] T10 Folder and file creation validation (M, after T6)
+- [ ] **Checkpoint 2:** three core flows completed by keyboard only; human review (flows pass in Chromium with a simulated file system and database; still to check: packaged macOS and Windows builds, a real SQL server, a screen reader)
 
 ## Phase 3: pointer, touch and motion
 - [ ] T7 Focus, motion and colour tokens (S)
