@@ -1,16 +1,16 @@
 # Micro-interaction improvements: task list
 
-Details, acceptance criteria and evidence: [plan.md](plan.md). Nothing is started; waiting for review.
+Details, acceptance criteria and evidence: [plan.md](plan.md). Phase 1 is built; waiting for review.
 
 ## Phase 1: stop losing data and misreporting
-- [ ] T1 Safe shortcuts: Ctrl/Cmd+C copies, B only toggles the sidebar, search text persists (S)
-- [ ] T2 Truthful copy/move result, and a non-destructive default conflict mode (S)
-- [ ] T4 Working toasts (S)
-- [ ] **Checkpoint 1:** no path reports success on failure; human review
+- [x] T1 Safe shortcuts: Ctrl/Cmd+C copies, B only toggles the sidebar, search text persists (S)
+- [x] T2 Truthful copy/move result, and a non-destructive default conflict mode (S)
+- [x] T4 Working toasts (S)
+- [ ] **Checkpoint 1:** no path reports success on failure; human review (built and checked in Chromium with a simulated file system; still to check: packaged macOS and Windows builds)
 
 ## Phase 2: dialogs and forms
 - [ ] T5 Dialog primitive, used by the tool info sheet (M)
-- [ ] T3 Conflict prompt for copy/move (M, after T2 and T5)
+- [ ] T3 Conflict prompt for copy/move (M, after T2 and T5). Restore the "Ask" option, and make the Settings > File Copy default apply (nothing reads it today)
 - [ ] T6 SQL connection form (M, after T5)
 - [ ] T8 Consistent delete confirmation and undo (M, after T4 and T5)
 - [ ] T9 Migrate remaining dialogs, one feature at a time (L, after T5)
