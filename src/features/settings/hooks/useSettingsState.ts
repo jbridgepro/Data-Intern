@@ -13,17 +13,8 @@ import {
     type ThemePreferences,
 } from "@/lib/themePreferences";
 import { getName, getVersion } from "@tauri-apps/api/app";
+import { toast } from "@/components/ui/use-toast";
 import packageJson from "../../../../package.json";
-
-// ============================================================================
-// Types
-// ============================================================================
-
-export interface ToastMessage {
-    id: number;
-    message: string;
-    type: "success" | "error" | "info";
-}
 
 // ============================================================================
 // Hook
@@ -35,7 +26,6 @@ export function useSettingsState(themeMode: "light" | "dark") {
     // --------------------------------------------------------------------------
     const [activeSection, setActiveSection] = useState("appearance");
     const [searchQuery, setSearchQuery] = useState("");
-    const [toasts, setToasts] = useState<ToastMessage[]>([]);
     const [isSaving, setIsSaving] = useState(false);
     const [hasChanges, setHasChanges] = useState(false);
     const sectionRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
@@ -384,18 +374,13 @@ export function useSettingsState(themeMode: "light" | "dark") {
     // --------------------------------------------------------------------------
     const showToast = useCallback(
         (message: string, type: "success" | "error" | "info" = "success") => {
-            const id = Date.now();
-            setToasts((prev) => [...prev, { id, message, type }]);
-            setTimeout(() => {
-                setToasts((prev) => prev.filter((t) => t.id !== id));
-            }, 3000);
+            toast({
+                title: message,
+                variant: type === "error" ? "destructive" : type === "info" ? "default" : "success",
+            });
         },
         [],
     );
-
-    const removeToast = useCallback((id: number) => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, []);
 
     // --------------------------------------------------------------------------
     // localStorage sync effects
@@ -625,7 +610,7 @@ export function useSettingsState(themeMode: "light" | "dark") {
         // UI state
         activeSection, setActiveSection,
         searchQuery, setSearchQuery,
-        toasts, removeToast, showToast,
+        showToast,
         isSaving, setIsSaving,
         hasChanges, setHasChanges,
         sectionRefs,

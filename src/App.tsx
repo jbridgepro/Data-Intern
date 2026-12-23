@@ -46,6 +46,7 @@ import {
   loadThemePreferences,
 } from "./lib/themePreferences";
 import { UpdateChecker } from "./components/common/UpdateChecker";
+import { Toaster } from "@/components/ui/toaster";
 
 function App() {
   // Use persistent state for active tab
@@ -270,6 +271,7 @@ function App() {
               <div className="flex h-screen flex-col bg-background font-sans text-foreground overflow-hidden">
                     {/* Auto-update checker */}
                     <UpdateChecker />
+                    <Toaster />
                     {/* Title Bar */}
                     <TitleBar
                       isVisible={configuration.layout.showTitleBar}

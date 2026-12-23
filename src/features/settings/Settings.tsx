@@ -267,49 +267,6 @@ const KEYBOARD_SHORTCUTS = [
 ];
 
 // ============================================================================
-// Toast Notification Component
-// ============================================================================
-
-const Toast = ({
-  message,
-  type,
-  onClose,
-}: {
-  message: string;
-  type: string;
-  onClose: () => void;
-}) => (
-  <motion.div
-    initial={{ opacity: 0, y: 50, scale: 0.9 }}
-    animate={{ opacity: 1, y: 0, scale: 1 }}
-    exit={{ opacity: 0, y: 20, scale: 0.9 }}
-    className={`flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg backdrop-blur-md ${
-      type === "success"
-        ? "bg-green-100/90 dark:bg-green-900/90 text-green-800 dark:text-green-200 border border-green-200 dark:border-green-800"
-        : type === "error"
-          ? "bg-red-100/90 dark:bg-red-900/90 text-red-800 dark:text-red-200 border border-red-200 dark:border-red-800"
-          : "bg-blue-100/90 dark:bg-blue-900/90 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800"
-    }`}
-  >
-    {type === "success" ? (
-      <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />
-    ) : type === "error" ? (
-      <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400" />
-    ) : (
-      <Info className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-    )}
-    <span className="text-sm font-medium">{message}</span>
-    <button
-      onClick={onClose}
-      aria-label="Close notification"
-      className="ml-2 p-1 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
-    >
-      <X className="h-4 w-4" />
-    </button>
-  </motion.div>
-);
-
-// ============================================================================
 // Main Settings Component
 // ============================================================================
 
@@ -331,8 +288,6 @@ export const Settings = ({
     setActiveSection,
     searchQuery,
     setSearchQuery,
-    toasts,
-    removeToast,
     showToast,
     sectionRefs,
     isMac,
@@ -2660,20 +2615,6 @@ export const Settings = ({
             )}
           </div>
         </div>
-      </div>
-
-      {/* Toast Notifications */}
-      <div className="fixed bottom-4 right-4 z-50 space-y-2">
-        <AnimatePresence>
-          {toasts.map((toast) => (
-            <Toast
-              key={toast.id}
-              message={toast.message}
-              type={toast.type}
-              onClose={() => removeToast(toast.id)}
-            />
-          ))}
-        </AnimatePresence>
       </div>
     </div>
   );
