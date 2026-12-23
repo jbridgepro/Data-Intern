@@ -22,7 +22,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { fileCopyInfo } from "@/components/layout/toolInfoContent";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { X, Copy, CheckCircle, RotateCcw } from "lucide-react";
+import { X, Copy, CheckCircle, RotateCcw, AlertTriangle } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { join, dirname, basename } from "@tauri-apps/api/path";
 import { exists, mkdir } from "@tauri-apps/plugin-fs";
@@ -30,9 +30,10 @@ import { usePersistentState } from "../../hooks/usePersistentState";
 import { toggleFolderSelection, selectRange } from "./utils/selectionUtils";
 import { isFileVisible } from "./utils/filterUtils";
 import { useVirtualFileTree } from "./hooks/useVirtualFileTree";
+import { numberedName, type OperationResult } from "./utils/operationResult";
 
 // Types for conflict resolution
-type ConflictResolution = "overwrite" | "skip" | "rename" | "ask";
+type ConflictResolution = "overwrite" | "skip" | "rename";
 
 interface OperationLogEntry {
   id: string;
@@ -73,14 +74,22 @@ export const FileCopy = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState("");
+  const [result, setResult] = useState<OperationResult | null>(null);
   const [treeKey, setTreeKey] = useState(0); // For forcing refresh
   const cancelRef = useRef(false);
   const [lastClickedIndex, setLastClickedIndex] = useState<number>(-1);
   const [allVisibleEntries, setAllVisibleEntries] = useState<FileEntry[]>([]);
 
   // Conflict resolution
-  const [conflictResolution, setConflictResolution, resetConflictResolution] =
-    usePersistentState<ConflictResolution>("file-copy-conflict-res", "ask");
+  const [savedResolution, setConflictResolution, resetConflictResolution] =
+    usePersistentState<ConflictResolution | "ask">(
+      "file-copy-conflict-res",
+      "rename",
+    );
+  // Earlier versions saved "ask", which never asked and overwrote files.
+  // Keep both until there is a prompt.
+  const conflictResolution: ConflictResolution =
+    savedResolution === "ask" ? "rename" : savedResolution;
   const [preserveStructure, setPreserveStructure, resetPreserveStructure] =
     usePersistentState("file-copy-preserve-struct", false);
 
@@ -346,14 +355,9 @@ export const FileCopy = () => {
   ]);
 
   const handleCancelOperation = () => {
+    // The running loop stops before the next item and reports what was done
     cancelRef.current = true;
-    setIsProcessing(false);
-    setStatus("Operation cancelled");
-    if (currentOperation) {
-      setCurrentOperation((prev) =>
-        prev ? { ...prev, endTime: new Date() } : null,
-      );
-    }
+    setStatus("Cancelling after the current item...");
   };
 
   const toggleFavorite = (path: string) => {
@@ -377,22 +381,16 @@ export const FileCopy = () => {
   };
 
   const generateUniquePath = async (
-    basePath: string,
-    fileName: string,
-    extension: string,
+    directory: string,
+    name: string,
+    isDirectory: boolean,
   ): Promise<string> => {
     let counter = 1;
-    let newPath = await join(basePath, fileName);
-
-    while (await exists(newPath)) {
-      const nameWithoutExt = fileName.replace(
-        new RegExp(`\\.${extension}$`),
-        "",
-      );
-      const newFileName = `${nameWithoutExt} (${counter}).${extension}`;
-      newPath = await join(basePath, newFileName);
+    let newPath: string;
+    do {
+      newPath = await join(directory, numberedName(name, counter, isDirectory));
       counter++;
-    }
+    } while (await exists(newPath));
 
     return newPath;
   };
@@ -403,6 +401,7 @@ export const FileCopy = () => {
     setIsProcessing(true);
     setProgress(0);
     setStatus("Starting...");
+    setResult(null);
     cancelRef.current = false;
 
     // Use a list to track paths we've processed (folders) to avoid processing their children again
@@ -447,6 +446,8 @@ export const FileCopy = () => {
     let skipped = 0;
 
     const operationLogs: OperationLogEntry[] = [];
+    const donePaths: string[] = [];
+    const skippedPaths: string[] = [];
 
     const operation: OperationHistory = {
       type,
@@ -489,10 +490,7 @@ export const FileCopy = () => {
     };
 
     for (const file of uniqueOperations) {
-      if (cancelRef.current) {
-        setStatus("Operation cancelled");
-        break;
-      }
+      if (cancelRef.current) break;
 
       try {
         setStatus(`${type === "copy" ? "Copying" : "Moving"} ${file.name}...`);
@@ -521,21 +519,31 @@ export const FileCopy = () => {
         // Check for conflicts
         const fileExists = await exists(targetPath);
         if (fileExists) {
-          if (conflictResolution === "skip") {
+          // Replacing a file with itself would empty it, and moving it is a no-op
+          const isSameItem =
+            targetPath === file.path &&
+            (type === "move" || conflictResolution === "overwrite");
+          if (isSameItem || conflictResolution === "skip") {
             skipped++;
+            skippedPaths.push(file.path);
             operationLogs.push({
               id: `${Date.now()}-${completed}`,
               fileName: file.name,
               status: "skipped",
-              message: "File already exists, skipped",
+              message: isSameItem
+                ? "Already in this folder, skipped"
+                : "File already exists, skipped",
               timestamp: new Date(),
             });
             completed++;
             setProgress((completed / total) * 100);
             continue;
           } else if (conflictResolution === "rename") {
-            const ext = file.extension || "";
-            targetPath = await generateUniquePath(destPath, file.name, ext);
+            targetPath = await generateUniquePath(
+              await dirname(targetPath),
+              file.name,
+              file.isDirectory,
+            );
           }
         }
 
@@ -569,6 +577,7 @@ export const FileCopy = () => {
         }
 
         successful++;
+        donePaths.push(file.path);
         operationLogs.push({
           id: `${Date.now()}-${completed}`,
           fileName: file.name,
@@ -609,17 +618,37 @@ export const FileCopy = () => {
     setOperationHistory((prev) => [operation, ...prev].slice(0, 20));
     setCurrentOperation(null);
 
-    // Final Status
-    if (cancelRef.current) {
-      setStatus("Operation cancelled");
-    } else {
-      setStatus("Complete");
-    }
-
+    const cancelled = completed < total;
+    setResult({
+      type,
+      total,
+      successful,
+      failed,
+      skipped,
+      cancelled,
+      failures: operationLogs
+        .filter((log) => log.status === "error")
+        .map((log) => ({ name: log.fileName, message: log.message })),
+    });
+    setStatus("");
     setIsProcessing(false);
 
-    if (type === "move" && !cancelRef.current) {
-      setSelectedFiles(new Map());
+    // Leave only unfinished items selected, so repeating the action retries them
+    // without making second copies. A clean copy keeps its selection.
+    if (type === "move" || failed > 0 || cancelled) {
+      const finished = type === "move" ? donePaths : [...donePaths, ...skippedPaths];
+      const isFinished = (path: string) =>
+        finished.some(
+          (done) =>
+            path === done ||
+            path.startsWith(`${done}/`) ||
+            path.startsWith(`${done}\\`),
+        );
+      setSelectedFiles(
+        (prev) => new Map([...prev].filter(([, f]) => !isFinished(f.path))),
+      );
+    }
+    if (type === "move" && successful > 0) {
       setTreeKey((prev) => prev + 1); // Refresh tree
     }
   };
@@ -641,7 +670,7 @@ export const FileCopy = () => {
   /**
    * Compute operation statistics for the right panel display.
    * Shows live stats during processing (from currentOperation),
-   * or final stats after the last completed operation.
+   * or final stats after the last operation.
    */
   const operationStats = currentOperation
     ? {
@@ -650,15 +679,7 @@ export const FileCopy = () => {
         failed: currentOperation.failed,
         skipped: currentOperation.skipped,
       }
-    : operationHistory.length > 0 &&
-        (status === "Complete" || status.includes("cancel"))
-      ? {
-          total: operationHistory[0].totalFiles,
-          successful: operationHistory[0].successful,
-          failed: operationHistory[0].failed,
-          skipped: operationHistory[0].skipped,
-        }
-      : null;
+    : result;
 
   return (
     <div className="h-full flex flex-col bg-background text-foreground animate-in fade-in duration-300">
@@ -682,6 +703,7 @@ export const FileCopy = () => {
               setSearchTerm("");
               setActiveFilters([]);
               setStatus("");
+              setResult(null);
             }}
             className="text-xs gap-2 text-muted-foreground hover:text-foreground"
           >
@@ -788,6 +810,7 @@ export const FileCopy = () => {
               isProcessing={isProcessing}
               progress={progress}
               status={status}
+              result={result}
               conflictResolution={conflictResolution}
               onConflictResolutionChange={setConflictResolution}
               preserveStructure={preserveStructure}
@@ -820,7 +843,9 @@ export const FileCopy = () => {
                       <CardHeader className="pb-2 p-3">
                         <CardTitle className="text-sm flex items-center justify-between">
                           <span className="capitalize font-semibold flex items-center gap-2">
-                            {op.type === "copy" ? (
+                            {op.failed > 0 ? (
+                              <AlertTriangle className="h-4 w-4 text-red-500" />
+                            ) : op.type === "copy" ? (
                               <CheckCircle className="h-4 w-4 text-blue-500" />
                             ) : (
                               <CheckCircle className="h-4 w-4 text-orange-500" />

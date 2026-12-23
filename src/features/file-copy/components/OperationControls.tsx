@@ -46,10 +46,10 @@ import {
   ArrowRightLeft,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 
 // Types for conflict resolution strategies
-type ConflictResolution = "overwrite" | "skip" | "rename" | "ask";
+type ConflictResolution = "overwrite" | "skip" | "rename";
 
 interface OperationControlsProps {
   /** Destination directory path */
@@ -75,8 +75,10 @@ interface OperationControlsProps {
   isProcessing: boolean;
   /** Current progress percentage (0-100) */
   progress: number;
-  /** Current status text describing the operation state */
+  /** Text shown while an operation is running */
   status: string;
+  /** Outcome of the last operation, if any */
+  result: OperationResult | null;
 
   /** Selected conflict resolution strategy */
   conflictResolution: ConflictResolution;
@@ -103,6 +105,25 @@ interface OperationControlsProps {
 }
 
 import { formatFileSize } from "@/lib/formatBytes";
+import { describeResult, type OperationResult } from "../utils/operationResult";
+
+const OUTCOME_STYLES = {
+  success: {
+    Icon: CheckCircle,
+    className:
+      "bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-800 dark:text-green-300",
+  },
+  warning: {
+    Icon: AlertTriangle,
+    className:
+      "bg-yellow-50 dark:bg-yellow-900/20 border-yellow-200 dark:border-yellow-800 text-yellow-800 dark:text-yellow-300",
+  },
+  error: {
+    Icon: AlertCircle,
+    className:
+      "bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-800 dark:text-red-300",
+  },
+};
 
 /**
  * OperationControls serves as the header section of the right panel in
@@ -127,6 +148,7 @@ export const OperationControls = ({
   isProcessing,
   progress,
   status,
+  result,
   conflictResolution,
   onConflictResolutionChange,
   preserveStructure,
@@ -138,14 +160,8 @@ export const OperationControls = ({
   /* Track whether the advanced options collapsible is open */
   const [optionsOpen, setOptionsOpen] = useState(false);
 
-  /* Derive status classification for conditional rendering */
-  const isComplete =
-    status.toLowerCase().includes("complete") ||
-    status.toLowerCase().includes("success");
-  const isError =
-    status.toLowerCase().includes("error") ||
-    status.toLowerCase().includes("fail");
-  const isCancelled = status.toLowerCase().includes("cancel");
+  const summary = result && describeResult(result);
+  const outcomeStyle = summary && OUTCOME_STYLES[summary.outcome];
 
   return (
     <div className="p-4 border-b space-y-3">
@@ -216,7 +232,7 @@ export const OperationControls = ({
             </CollapsibleTrigger>
             <div className="flex items-center gap-2">
               {/* Show "Active" indicator when non-default options are set */}
-              {(conflictResolution !== "ask" || preserveStructure) && (
+              {(conflictResolution !== "rename" || preserveStructure) && (
                 <span className="text-xs text-blue-600 dark:text-blue-400">
                   Active
                 </span>
@@ -247,7 +263,6 @@ export const OperationControls = ({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="ask">Ask me what to do</SelectItem>
                     <SelectItem value="overwrite">
                       Overwrite existing files
                     </SelectItem>
@@ -369,42 +384,36 @@ export const OperationControls = ({
         </Card>
       )}
 
-      {/* ── Status / Completion Messages (Animated) ── */}
-      <AnimatePresence mode="wait">
-        {!isProcessing && isError && status && (
+      {/* ── Outcome of the last operation ── */}
+      <div role="status">
+        {!isProcessing && result && summary && outcomeStyle && (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg flex items-start gap-2 text-red-600 dark:text-red-400 text-xs"
+            className={cn(
+              "p-3 border rounded-lg flex items-start gap-2 text-xs",
+              outcomeStyle.className,
+            )}
           >
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <div className="flex-1">{status}</div>
+            <outcomeStyle.Icon aria-hidden className="h-4 w-4 shrink-0" />
+            <div className="flex-1 min-w-0 space-y-1">
+              <p className="font-medium">{summary.message}</p>
+              {result.failures.length > 0 && (
+                <>
+                  <ul className="max-h-24 overflow-y-auto space-y-0.5">
+                    {result.failures.map((failure, index) => (
+                      <li key={index} className="break-words">
+                        {failure.name}: {failure.message}
+                      </li>
+                    ))}
+                  </ul>
+                  <p>Failed items are still selected, so you can try again.</p>
+                </>
+              )}
+            </div>
           </motion.div>
         )}
-        {!isProcessing && isComplete && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg flex items-center gap-2 text-green-600 dark:text-green-400 text-xs"
-          >
-            <CheckCircle className="h-4 w-4 shrink-0" />
-            <div className="font-medium">Operation completed successfully!</div>
-          </motion.div>
-        )}
-        {!isProcessing && isCancelled && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg flex items-center gap-2 text-yellow-600 dark:text-yellow-400 text-xs"
-          >
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            <div className="font-medium">Operation was cancelled</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </div>
 
       {/* Processing status text (e.g. "Copying file.txt...") */}
       {isProcessing && status && (
