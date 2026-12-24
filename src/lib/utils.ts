@@ -10,3 +10,7 @@ export const scrollBehavior = (): ScrollBehavior =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ? "auto"
     : "smooth";
+
+/** Row height for a virtual list: `height` for a mouse, at least 44px for a finger. */
+export const rowHeight = (height: number) =>
+  window.matchMedia("(pointer: coarse)").matches ? Math.max(height, 44) : height;

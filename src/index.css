@@ -28,7 +28,7 @@
     }
 
     .glass-card {
-        @apply bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-slate-200/50 dark:border-slate-700/50 shadow-sm hover:shadow-md transition-all duration-300;
+        @apply bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm border border-slate-200/50 dark:border-slate-700/50 shadow-sm hover:shadow-md transition-shadow duration-150;
     }
 
     /* Accent preset swatch colors (used in Settings to avoid inline styles) */
@@ -453,6 +453,30 @@ html {
   body {
     @apply bg-background text-foreground;
     }
+
+  /* Smallest target: 24px for a mouse, 44px for a finger. In the base layer, so a control
+     that draws its own larger hit area can opt out with a min-* utility. */
+  button:not([role="switch"], [role="checkbox"], [role="radio"]),
+  [role="button"],
+  summary,
+  select,
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]) {
+    min-width: 24px;
+    min-height: 24px;
+  }
+
+  @media (pointer: coarse) {
+    button:not([role="switch"], [role="checkbox"], [role="radio"]),
+    [role="button"],
+    [role="option"],
+    [role="menuitem"],
+    summary,
+    select,
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]) {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
 }
 
 /* One focus ring for every control, raw or shared. Unlayered so that `outline-none` in older
@@ -464,6 +488,27 @@ html {
 
 :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea, select):focus-visible {
     outline-offset: -1px;
+}
+
+/* Small controls such as switches and checkboxes keep their look; an invisible layer around
+   them takes the click. Needs a positioned element. */
+@utility hit-area {
+    &::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, 24px);
+        height: max(100%, 24px);
+        translate: -50% -50%;
+    }
+
+    @media (pointer: coarse) {
+        &::after {
+            width: max(100%, 44px);
+            height: max(100%, 44px);
+        }
+    }
 }
 
 .focus-inset:focus-visible {
