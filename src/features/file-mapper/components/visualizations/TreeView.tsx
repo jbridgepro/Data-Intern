@@ -23,10 +23,10 @@ import {
   Maximize2,
   Minimize2,
   GripVertical,
-  FileText, Database, Image as ImageIcon, Music, Video, Component, Loader2
+  FileText, Database, Image as ImageIcon, Music, Video, Component
 } from "lucide-react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { cn } from "@/lib/utils";
+import { cn, rowHeight } from "@/lib/utils";
 
 // Fallback for cn if not available
 function classNames(...classes: (string | undefined | null | false)[]) {
@@ -60,7 +60,7 @@ export function TreeView({ data, config, onRefresh }: TreeViewProps) {
   const virtualizer = useVirtualizer({
     count: flatNodes.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 36, // Estimated row height in pixels
+    estimateSize: () => rowHeight(36),
     overscan: 10, // Render 10 extra rows above/below viewport for smooth scrolling
   });
 
@@ -504,14 +504,14 @@ export function TreeView({ data, config, onRefresh }: TreeViewProps) {
          <div className="ml-auto flex items-center gap-1">
             <button
               onClick={handleExpandAll}
-              className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-800 rounded transition-all"
+              className="inline-flex items-center justify-center p-1.5 text-slate-500 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-800 rounded transition"
               title="Expand All"
             >
               <Maximize2 className="h-3.5 w-3.5" />
             </button>
             <button
               onClick={handleCollapseAll}
-              className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-800 rounded transition-all"
+              className="inline-flex items-center justify-center p-1.5 text-slate-500 hover:text-blue-600 hover:bg-white dark:hover:bg-slate-800 rounded transition"
               title="Collapse All"
             >
               <Minimize2 className="h-3.5 w-3.5" />

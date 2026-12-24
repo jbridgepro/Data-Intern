@@ -363,7 +363,7 @@ export const FilePreCreationConfig = ({
                           updateFile(file.id, { propagationMode: "manual" })
                         }
                         className={cn(
-                          "text-xs py-1 px-2 rounded transition-all",
+                          "text-xs py-1 px-2 rounded transition",
                           currentPropagationMode === "manual"
                             ? "bg-background shadow-sm font-medium"
                             : "hover:bg-background/50",
@@ -378,7 +378,7 @@ export const FilePreCreationConfig = ({
                           })
                         }
                         className={cn(
-                          "text-xs py-1 px-2 rounded transition-all",
+                          "text-xs py-1 px-2 rounded transition",
                           currentPropagationMode === "all-main-folders"
                             ? "bg-background shadow-sm font-medium"
                             : "hover:bg-background/50",
@@ -393,7 +393,7 @@ export const FilePreCreationConfig = ({
                           })
                         }
                         className={cn(
-                          "text-xs py-1 px-2 rounded transition-all",
+                          "text-xs py-1 px-2 rounded transition",
                           currentPropagationMode === "matching-subfolders"
                             ? "bg-background shadow-sm font-medium"
                             : "hover:bg-background/50",
@@ -425,6 +425,7 @@ export const FilePreCreationConfig = ({
                         }
                       >
                         <SelectTrigger
+                          aria-label="Create in"
                           id={`${file.id}-destination`}
                           className="h-7 text-xs"
                         >

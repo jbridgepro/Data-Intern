@@ -19,7 +19,6 @@ import {
   Play,
   CheckCircle,
   AlertCircle,
-  Loader2,
   BarChart3,
   CheckCircle2,
   XCircle,
@@ -411,19 +410,10 @@ export const FolderCreation = () => {
 
                   <Button
                     onClick={handleCreate}
-                    disabled={status === "creating"}
+                    loading={status === "creating"}
                   >
-                    {status === "creating" ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Creating...
-                      </>
-                    ) : (
-                      <>
-                        <Play className="mr-2 h-4 w-4" />
+                    <Play className="mr-2 h-4 w-4" />
                         Create Folders
-                      </>
-                    )}
                   </Button>
                 </div>
               </div>

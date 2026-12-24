@@ -884,7 +884,7 @@ export const FileCopy = () => {
         </div>
 
         {/* ── Right Panel: Destination & Preview ── */}
-        <div className="w-[420px] border-l flex flex-col bg-slate-50/50 dark:bg-slate-900/50 relative">
+        <div className="w-[min(420px,50%)] shrink-0 border-l flex flex-col bg-slate-50/50 dark:bg-slate-900/50 relative">
           {/* Destination controls, options, action buttons, progress, and stats */}
           <div className="shrink-0 overflow-y-auto">
             <OperationControls
@@ -918,6 +918,7 @@ export const FileCopy = () => {
                 <div className="p-4 border-b sticky top-0 bg-background/95 backdrop-blur z-10 flex items-center justify-between">
                   <h3 className="font-semibold text-sm">Operation History</h3>
                   <Button
+                    aria-label="Close history"
                     variant="ghost"
                     size="icon"
                     onClick={() => setShowHistory(false)}

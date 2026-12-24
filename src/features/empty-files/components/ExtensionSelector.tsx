@@ -90,7 +90,7 @@ export const ExtensionSelector = ({
                 <button
                   type="button"
                   onClick={() => onRemove(ext)}
-                  className="rounded-full p-0.5 hover:bg-destructive/10 hover:text-destructive transition-colors"
+                  className="inline-flex items-center justify-center rounded-full p-0.5 hover:bg-destructive/10 hover:text-destructive transition-colors"
                   aria-label={`Remove .${ext} extension`}
                 >
                   <X className="h-3 w-3" />
@@ -153,7 +153,7 @@ export const ExtensionSelector = ({
             <button
               onClick={() => setSearchQuery("")}
               aria-label="Clear search"
-              className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+              className="inline-flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -174,7 +174,7 @@ export const ExtensionSelector = ({
                           key={ext}
                           onClick={() => !isSelected ? onAdd(ext) : onRemove(ext)}
                           className={cn(
-                            "flex items-center justify-between px-2 py-1.5 text-xs rounded-md border transition-all text-left",
+                            "flex items-center justify-between px-2 py-1.5 text-xs rounded-md border transition text-left",
                             isSelected
                               ? "bg-primary/10 text-primary border-primary/20"
                               : "hover:bg-accent hover:border-accent-foreground/20 border-transparent text-muted-foreground hover:text-foreground"
@@ -237,7 +237,7 @@ export const ExtensionSelector = ({
                           key={ext}
                           onClick={() => !isSelected ? onAdd(ext) : onRemove(ext)}
                           className={cn(
-                            "flex items-center group justify-between px-2 py-1.5 text-xs rounded-md border transition-all text-left",
+                            "flex items-center group justify-between px-2 py-1.5 text-xs rounded-md border transition text-left",
                             isSelected
                               ? "bg-primary/10 text-primary border-primary/20 shadow-sm"
                               : "bg-background hover:bg-accent hover:border-accent-foreground/20 border-border text-foreground hover:text-accent-foreground"
@@ -248,7 +248,7 @@ export const ExtensionSelector = ({
                           </span>
                           <div className={cn(
                             "transition-opacity duration-200",
-                            isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                            isSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover-none:opacity-100"
                           )}>
                              {isSelected ? (
                                <Check className="h-3 w-3" />

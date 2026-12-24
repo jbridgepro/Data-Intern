@@ -730,6 +730,7 @@ export const FileMapper = () => {
                 <FolderSearch className="h-4 w-4" />
               </div>
               <Input
+                aria-label="Source directory"
                 value={sourcePath}
                 onChange={(e) => setSourcePath(e.target.value)}
                 placeholder="Source directory path..."
@@ -783,7 +784,7 @@ export const FileMapper = () => {
                 }}
                 disabled={loading}
               >
-                <SelectTrigger className="w-[130px] h-9 bg-white/50 dark:bg-slate-800/50 text-xs">
+                <SelectTrigger aria-label="Recent folders" className="w-[130px] h-9 bg-white/50 dark:bg-slate-800/50 text-xs">
                   <History className="h-3.5 w-3.5 mr-1.5 text-muted-foreground" />
                   <SelectValue placeholder="Recent" />
                 </SelectTrigger>
@@ -815,11 +816,11 @@ export const FileMapper = () => {
             ) : (
               <Button
                 onClick={handleGenerateMap}
-                disabled={loading || !sourcePath}
+                loading={loading} disabled={!sourcePath}
                 className="h-9 shadow-sm bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white border-0 shrink-0"
               >
                 <Zap className="mr-2 h-4 w-4" />
-                {loading ? "Scanning..." : "Generate Map"}
+                Generate Map
               </Button>
             )}
           </div>
@@ -889,6 +890,7 @@ export const FileMapper = () => {
                 <div className="relative w-52">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                   <Input
+                    aria-label="Filter files"
                     placeholder="Filter files..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
@@ -898,7 +900,7 @@ export const FileMapper = () => {
                     <button
                       type="button"
                       onClick={() => setSearchTerm("")}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      className="inline-flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                       aria-label="Clear search"
                     >
                       <X className="h-3 w-3" />
@@ -972,7 +974,7 @@ export const FileMapper = () => {
                       }
                       size="sm"
                       className={cn(
-                        "h-7 text-[10px] px-3 gap-1.5 transition-all border shrink-0",
+                        "h-7 text-[10px] px-3 gap-1.5 transition border shrink-0",
                         filterMode === "include"
                           ? "bg-primary text-primary-foreground hover:bg-primary/90 border-primary"
                           : "bg-background hover:bg-muted text-muted-foreground border-border hover:text-foreground",
@@ -1095,7 +1097,7 @@ export const FileMapper = () => {
                       setShowStatistics(false);
                     }}
                     className={cn(
-                      "flex items-center gap-3 p-2 rounded-lg border transition-all duration-200 text-left group",
+                      "flex items-center gap-3 p-2 rounded-lg border transition text-left group",
                       visualizationStyle === style.value && !showStatistics
                         ? "bg-blue-50/80 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800 shadow-sm"
                         : "bg-transparent border-transparent hover:bg-slate-100/60 dark:hover:bg-slate-800/40",
@@ -1169,7 +1171,7 @@ export const FileMapper = () => {
                       </button>
                       <button
                         onClick={() => toggleFavorite(path)}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity text-slate-400 hover:text-red-400 p-0.5"
+                        className="inline-flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover-none:opacity-100 transition-opacity text-slate-400 hover:text-red-400 p-0.5"
                         title="Remove from favorites"
                       >
                         <X className="h-3 w-3" />
@@ -1245,6 +1247,7 @@ export const FileMapper = () => {
                       </span>
                     </Label>
                     <Slider
+                      aria-label="Maximum depth"
                       value={[config.maxDepth]}
                       max={15}
                       min={1}
@@ -1267,6 +1270,7 @@ export const FileMapper = () => {
                   <div className="flex items-center justify-between">
                     <Label className="text-xs">Max Files</Label>
                     <Input
+                      aria-label="Maximum files"
                       type="number"
                       className="h-7 w-20 text-xs"
                       value={scanSettings.maxFiles}
@@ -1281,6 +1285,7 @@ export const FileMapper = () => {
                   <div className="flex items-center justify-between">
                     <Label className="text-xs">Concurrency</Label>
                     <Input
+                      aria-label="Concurrency"
                       type="number"
                       className="h-7 w-20 text-xs"
                       value={scanSettings.concurrencyLimit}
@@ -1318,6 +1323,7 @@ export const FileMapper = () => {
                       Include Extensions
                     </Label>
                     <Input
+                      aria-label="Include extensions"
                       placeholder="e.g. ts, tsx, js"
                       className="h-7 text-xs"
                       value={filters.fileExtensions}
@@ -1334,6 +1340,7 @@ export const FileMapper = () => {
                       Exclude Extensions
                     </Label>
                     <Input
+                      aria-label="Exclude extensions"
                       placeholder="e.g. map, min.js"
                       className="h-7 text-xs"
                       value={filters.excludeExtensions}
@@ -1350,6 +1357,7 @@ export const FileMapper = () => {
                       Exclude Patterns
                     </Label>
                     <Input
+                      aria-label="Exclude patterns"
                       placeholder="e.g. node_modules, .git"
                       className="h-7 text-xs"
                       value={filters.excludePatterns}
@@ -1452,6 +1460,7 @@ export const FileMapper = () => {
                 <p className="text-xs opacity-90 wrap-break-word">{error}</p>
               </div>
               <Button
+                aria-label="Dismiss error"
                 size="icon"
                 variant="ghost"
                 className="ml-auto -mr-2 -mt-2 h-6 w-6 text-red-500 hover:bg-red-100 shrink-0"

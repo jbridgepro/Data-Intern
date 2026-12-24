@@ -77,7 +77,7 @@ export function DestinationModeSelector({
               onClick={() => !disabled && onChange(mode.value)}
               disabled={disabled}
               className={cn(
-                "flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-md transition-all",
+                "flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-md transition",
                 isSelected
                   ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground hover:bg-background/50",

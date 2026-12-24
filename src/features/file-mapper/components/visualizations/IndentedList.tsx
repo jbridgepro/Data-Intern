@@ -273,14 +273,14 @@ export function IndentedList({ data, config }: IndentedListProps) {
           <div className="flex items-center gap-1 ml-2 pl-2 border-l border-slate-200 dark:border-slate-700">
             <button
               onClick={expandAll}
-              className="p-1 rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
+              className="inline-flex items-center justify-center p-1 rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
               title="Expand all folders"
             >
               <Maximize2 className="h-3.5 w-3.5" />
             </button>
             <button
               onClick={collapseAll}
-              className="p-1 rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
+              className="inline-flex items-center justify-center p-1 rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
               title="Collapse all folders"
             >
               <Minimize2 className="h-3.5 w-3.5" />

@@ -198,7 +198,7 @@ export const FolderForm = ({
                 })
               }
               className={cn(
-                "flex items-center justify-center gap-1.5 px-2 py-2 text-xs font-medium rounded-md transition-all",
+                "flex items-center justify-center gap-1.5 px-2 py-2 text-xs font-medium rounded-md transition",
                 config.creationMode === value ||
                   (!config.creationMode && value === "pattern")
                   ? "bg-background text-foreground shadow-sm"
@@ -871,7 +871,7 @@ export const FolderForm = ({
                       </button>
                       <button
                         onClick={() => onDeletePreset?.(index)}
-                        className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-destructive hover:text-destructive/80 transition-opacity"
+                        className="inline-flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-destructive hover:text-destructive/80 transition-opacity"
                         disabled={isCreating}
                         aria-label={`Delete preset "${preset.name}"`}
                         title={`Delete preset "${preset.name}"`}

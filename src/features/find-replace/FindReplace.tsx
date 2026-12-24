@@ -422,12 +422,12 @@ export const FindReplace = () => {
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={isUndoing}
+                loading={isUndoing}
                 onClick={handleUndoLastReplace}
                 className="h-7 text-xs gap-1.5"
               >
                 <Undo2 className="h-3.5 w-3.5" />
-                {isUndoing ? "Restoring..." : "Undo Last Replace"}
+                Undo Last Replace
               </Button>
             )}
             <Button
@@ -492,10 +492,10 @@ export const FindReplace = () => {
                 <Button
                   type="button"
                   variant="destructive"
-                  disabled={isReplacing}
+                  loading={isReplacing}
                   onClick={handleReplace}
                 >
-                  {isReplacing ? "Replacing..." : "Yes, Replace"}
+                  Yes, Replace
                 </Button>
               </>
             }

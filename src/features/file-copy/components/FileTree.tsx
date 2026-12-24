@@ -22,7 +22,7 @@ import {
   Loader2,
   FolderSearch,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, rowHeight } from "@/lib/utils";
 import { FileEntry } from "../hooks/useFileSystem";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -131,7 +131,7 @@ const VirtualizedFileRow = ({
               e.stopPropagation();
               onToggleExpand(entry);
             }}
-            className="p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded shrink-0 transition-colors mr-0.5"
+            className="inline-flex items-center justify-center p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded shrink-0 transition-colors mr-0.5"
             aria-label={entry.name}
             aria-expanded={expanded}
           >
@@ -144,7 +144,7 @@ const VirtualizedFileRow = ({
             )}
           </button>
         ) : (
-          <span className="w-5 shrink-0" />
+          <span className="w-6 pointer-coarse:w-11 mr-0.5 shrink-0" />
         )}
 
         <Checkbox
@@ -217,7 +217,7 @@ export const FileTree = ({
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 36, // Approximate row height
+    estimateSize: () => rowHeight(36),
     overscan: 10,
   });
 

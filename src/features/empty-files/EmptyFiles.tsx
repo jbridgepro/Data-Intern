@@ -841,7 +841,7 @@ export const EmptyFiles = () => {
                     resetStatus();
                   }}
                   className={cn(
-                    "flex items-center justify-center gap-1.5 px-2 py-2 text-xs font-medium rounded-md transition-all",
+                    "flex items-center justify-center gap-1.5 px-2 py-2 text-xs font-medium rounded-md transition",
                     config.creationMode === value
                       ? "bg-background text-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground",
@@ -1532,7 +1532,7 @@ export const EmptyFiles = () => {
                           <button
                             type="button"
                             onClick={() => deletePreset(index)}
-                            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-destructive hover:text-destructive/80 transition-opacity"
+                            className="inline-flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-destructive hover:text-destructive/80 transition-opacity"
                             aria-label={`Delete preset "${preset.name}"`}
                             title={`Delete preset "${preset.name}"`}
                           >
@@ -1657,19 +1657,10 @@ export const EmptyFiles = () => {
                         ? handleCreateMap
                         : handleCreate
                     }
-                    disabled={isGenerating}
+                    loading={isGenerating}
                   >
-                    {isGenerating ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Creating...
-                      </>
-                    ) : (
-                      <>
-                        <Play className="mr-2 h-4 w-4" />
+                    <Play className="mr-2 h-4 w-4" />
                         Generate Files
-                      </>
-                    )}
                   </Button>
                 </div>
               </div>

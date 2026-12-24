@@ -175,7 +175,7 @@ export function FolderMappingSelector({
                   <button
                     type="button"
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-muted"
+                    className="inline-flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-muted"
                     aria-label="Clear search"
                   >
                     <X className="h-3 w-3" />

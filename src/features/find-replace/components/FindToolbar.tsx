@@ -182,7 +182,7 @@ export const FindToolbar = ({
             onChange={(e) => onPathChange(e.target.value)}
             placeholder="Folder to search in..."
             aria-label="Folder to search in"
-            className="pl-9 pr-10 bg-background"
+            className="pl-9 pr-10 pointer-coarse:pr-12 bg-background"
             disabled={isSearching}
           />
           <Button
@@ -326,7 +326,7 @@ export const FindToolbar = ({
       </div>
 
       {/* Row 2: Search & Replace Inputs */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 px-4 py-2.5">
+      <div className="grid grid-cols-1 md:pointer-fine:grid-cols-2 xl:grid-cols-2 gap-2.5 px-4 py-2.5">
         {/* Search Input + inline toggles */}
         <div className="relative flex items-center">
           <Search className="pointer-events-none absolute left-2.5 h-4 w-4 text-muted-foreground" />
@@ -344,7 +344,7 @@ export const FindToolbar = ({
             aria-label="Find query"
             aria-invalid={Boolean(regexError)}
             className={cn(
-              "pl-9 pr-[156px] bg-background font-mono text-sm",
+              "pl-9 pr-[156px] pointer-coarse:pr-60 bg-background font-mono text-sm",
               regexError && "border-destructive",
             )}
             disabled={isSearching}
@@ -356,7 +356,7 @@ export const FindToolbar = ({
                 type="button"
                 onClick={() => onSearchQueryChange("")}
                 aria-label="Clear search query"
-                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                className="inline-flex items-center justify-center p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -371,7 +371,7 @@ export const FindToolbar = ({
                 aria-expanded={showHistory}
                 title="Recent searches"
                 className={cn(
-                  "p-1 rounded transition-colors",
+                  "inline-flex items-center justify-center p-1 rounded transition-colors",
                   showHistory
                     ? "bg-primary/15 text-primary"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted",
@@ -425,7 +425,7 @@ export const FindToolbar = ({
               aria-label="Match Case"
               title="Match Case"
               className={cn(
-                "p-1 rounded transition-colors",
+                "inline-flex items-center justify-center p-1 rounded transition-colors",
                 matchCase
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground hover:bg-muted",
@@ -440,7 +440,7 @@ export const FindToolbar = ({
               aria-label="Match Whole Word"
               title="Match Whole Word"
               className={cn(
-                "p-1 rounded transition-colors",
+                "inline-flex items-center justify-center p-1 rounded transition-colors",
                 wholeWord
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground hover:bg-muted",
@@ -455,7 +455,7 @@ export const FindToolbar = ({
               aria-label="Use Regular Expression"
               title="Use Regular Expression (supports $1, $2 capture groups)"
               className={cn(
-                "p-1 rounded transition-colors",
+                "inline-flex items-center justify-center p-1 rounded transition-colors",
                 useRegex
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground hover:bg-muted",
@@ -478,7 +478,7 @@ export const FindToolbar = ({
                 : "Replace with... (leave empty to delete)"
             }
             aria-label="Replace with"
-            className="pl-9 pr-16 bg-background font-mono text-sm"
+            className="pl-9 pr-16 pointer-coarse:pr-24 bg-background font-mono text-sm"
             disabled={isSearching}
           />
           <div className="absolute right-1.5 flex items-center gap-0.5">
@@ -487,7 +487,7 @@ export const FindToolbar = ({
                 type="button"
                 onClick={() => onReplaceQueryChange("")}
                 aria-label="Clear replace text"
-                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                className="inline-flex items-center justify-center p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -499,7 +499,7 @@ export const FindToolbar = ({
               aria-label="Preserve Case"
               title="Preserve Case (foo→bar, Foo→Bar, FOO→BAR)"
               className={cn(
-                "p-1 rounded transition-colors",
+                "inline-flex items-center justify-center p-1 rounded transition-colors",
                 preserveCase
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground hover:bg-muted",
