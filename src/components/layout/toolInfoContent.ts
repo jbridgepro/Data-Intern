@@ -16,7 +16,7 @@ export const folderCreationInfo: ToolInfoContentType = {
     "Pick a creation mode: use a pattern (e.g. “Project” with numbers) or paste a list of names.",
     "Adjust options like numbering, date prefixes, or subfolder names as needed.",
     "Check the live preview and edit any name by clicking it.",
-    "Click “Create Folders” to create everything in one go.",
+    "Click “Create Folders” to create everything in one go. Cancel or Escape stops after the current folder.",
   ],
   examples: [
     "Batch create “Project-01”, “Project-02”, … up to “Project-10”.",
@@ -35,7 +35,7 @@ export const fileCreationInfo: ToolInfoContentType = {
     "For Map mode: Pick destination mode (Manual, Pattern Main Folders, or Pattern Subfolders).",
     "Add files and assign each to a folder. Use propagation to apply to matching folders.",
     "Review the propagation preview and uncheck any targets to exclude.",
-    "Click the create button to generate all files atomically.",
+    "Click “Generate Files” to create them. Cancel or Escape stops after the current file.",
   ],
   examples: [
     "Create “notes_001.txt” through “notes_050.txt” for a course.",

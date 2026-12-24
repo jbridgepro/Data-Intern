@@ -13,7 +13,9 @@
  */
 
 import { toastUndo } from "@/components/ui/use-toast";
-import { useState, useEffect, useCallback } from "react";
+import { JobCancelled, JobProgress } from "@/components/common/JobProgress";
+import { describeCancelled, useCancellableJob } from "@/hooks/useCancellableJob";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   FolderPlus,
   Play,
@@ -40,7 +42,6 @@ import { FolderPreview } from "./components/FolderPreview";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { folderCreationInfo } from "../../components/layout/toolInfoContent";
 import { Button } from "../../components/ui/button";
-import { Progress } from "../../components/ui/progress";
 import {
   Card,
   CardContent,
@@ -156,8 +157,11 @@ export const FolderCreation = () => {
   };
 
   const [status, setStatus] = useState<
-    "idle" | "creating" | "success" | "error"
+    "idle" | "creating" | "success" | "error" | "cancelled"
   >("idle");
+  const [cancelledMessage, setCancelledMessage] = useState("");
+  const job = useCancellableJob();
+  const createButtonRef = useRef<HTMLButtonElement>(null);
   const [progress, setProgress] = useState({
     current: 0,
     total: 0,
@@ -208,6 +212,7 @@ export const FolderCreation = () => {
       pending: totalCount,
     });
 
+    const token = job.start();
     try {
       const result = await createFolders(
         config,
@@ -222,9 +227,22 @@ export const FolderCreation = () => {
         (newStats) => {
           setStats(newStats);
         },
+        token,
       );
 
-      if (result.success) {
+      if (result.cancelled) {
+        const { success, exists, error } = result.stats;
+        const files = result.filesCreated;
+        setCancelledMessage(
+          describeCancelled("folders", {
+            created: success,
+            total: totalCount,
+            existed: exists,
+            failed: error,
+          }) + (files > 0 ? ` ${files} ${files === 1 ? "file" : "files"} created.` : ""),
+        );
+        setStatus("cancelled");
+      } else if (result.success) {
         setStatus("success");
       } else {
         setStatus("error");
@@ -234,6 +252,8 @@ export const FolderCreation = () => {
       console.error(err);
       setStatus("error");
       setErrorMessage(err.message || "Failed to create folders");
+    } finally {
+      job.finish();
     }
   };
 
@@ -317,7 +337,7 @@ export const FolderCreation = () => {
   };
 
   const resetStatus = () => {
-    if (status === "success" || status === "error") {
+    if (status !== "idle" && status !== "creating") {
       setStatus("idle");
       setErrorMessage(null);
       setProgress({ current: 0, total: 0, status: "" });
@@ -409,6 +429,7 @@ export const FolderCreation = () => {
                   </div>
 
                   <Button
+                    ref={createButtonRef}
                     onClick={handleCreate}
                     loading={status === "creating"}
                   >
@@ -420,13 +441,12 @@ export const FolderCreation = () => {
 
               {/* Progress Bar */}
               {status === "creating" && (
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>Progress</span>
-                    <span>{Math.round(progressPercent)}%</span>
-                  </div>
-                  <Progress value={progressPercent} className="h-2" />
-                </div>
+                <JobProgress
+                  value={progressPercent}
+                  cancelling={job.cancelling}
+                  onCancel={job.cancel}
+                  returnFocus={createButtonRef}
+                />
               )}
 
               {/* Status / Error Messages */}
@@ -442,6 +462,9 @@ export const FolderCreation = () => {
                     <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                     <div className="flex-1">{errorMessage}</div>
                   </motion.div>
+                )}
+                {status === "cancelled" && (
+                  <JobCancelled key="cancelled" message={cancelledMessage} />
                 )}
                 {status === "success" && (
                   <motion.div

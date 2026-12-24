@@ -8,6 +8,7 @@
 import { mkdir, exists } from "@tauri-apps/plugin-fs";
 import { join } from "@tauri-apps/api/path";
 import { formatDate as sharedFormatDate } from "../../../utils/dateUtils";
+import type { CancellationToken } from "../../file-mapper/utils/cancellationToken";
 
 /**
  * Configuration for a pre-created file
@@ -859,21 +860,22 @@ const updateFileNodeStatus = (
  * Creates pre-creation files within the folder structure
  * @param config - Folder configuration
  * @param nodes - Preview nodes with folders and files
- * @param currentProgress - Current progress count (after folder creation)
- * @param totalItems - Total items including files
+ * @param foldersDone - Current progress count (after folder creation)
  * @param onProgress - Progress callback
  * @param onNodeUpdate - Callback to update node status
- * @returns Result with success status and any errors
+ * @param token - Checked before each file
+ * @returns How many files were created, any errors, and whether it was cancelled
  */
 const createPreCreationFiles = async (
     config: FolderConfig,
     nodes: PreviewNode[],
-    currentProgress: number,
-    totalItems: number,
+    foldersDone: number,
     onProgress: (current: number, total: number, status: string) => void,
-    onNodeUpdate?: (updatedNodes: PreviewNode[]) => void
-): Promise<{ success: boolean; errors: string[] }> => {
+    onNodeUpdate?: (updatedNodes: PreviewNode[]) => void,
+    token?: CancellationToken
+): Promise<{ created: number; errors: string[]; cancelled: boolean }> => {
     const errors: string[] = [];
+    let created = 0;
     const updatedNodes = [...nodes];
 
     // Collect all file nodes from tree
@@ -898,12 +900,13 @@ const createPreCreationFiles = async (
 
     // Create files sequentially
     for (let i = 0; i < fileNodes.length; i++) {
+        if (token?.isCancelled()) return { created, errors, cancelled: true };
         const { node, folderPath } = fileNodes[i];
         const filePath = await join(folderPath, node.name);
 
         onProgress(
-            currentProgress + i + 1,
-            totalItems,
+            foldersDone + i + 1,
+            foldersDone + fileNodes.length,
             `Creating file ${node.name}...`
         );
 
@@ -915,23 +918,60 @@ const createPreCreationFiles = async (
                 currentStatus = 'exists';
             } else {
                 await writeTextFile(filePath, "");
-                currentStatus = 'success';
+                created++;
             }
 
             // Update node status in tree
             updateFileNodeStatus(updatedNodes, node.id, currentStatus);
-            onNodeUpdate?.(updatedNodes);
+            onNodeUpdate?.([...updatedNodes]);
 
         } catch (error: any) {
             const errorMessage = error?.message || 'Unknown error';
             errors.push(`${node.name}: ${errorMessage}`);
             updateFileNodeStatus(updatedNodes, node.id, 'error', errorMessage);
-            onNodeUpdate?.(updatedNodes);
+            onNodeUpdate?.([...updatedNodes]);
         }
     }
 
-    return { success: errors.length === 0, errors };
+    return { created, errors, cancelled: false };
 };
+
+/** The folders that the preview leaves out: it shows only the first 50. */
+const getUnpreviewedNames = (config: FolderConfig, previewed: number): string[] => {
+    const currentDate = new Date();
+
+    if (config.creationMode === 'list') {
+        return config.folderList
+            .split(/[\n,]/)
+            .map(l => l.trim())
+            .filter(l => l.length > 0)
+            .map((rawName, i) => ({ rawName, i }))
+            .slice(previewed)
+            .map(({ rawName, i }) => generateFolderName(i + 1, config, currentDate, rawName));
+    }
+
+    if (config.creationMode === 'csv') {
+        return (config.csvRows || [])
+            .map((row, i) => ({ row, i }))
+            .slice(previewed)
+            .map(({ row, i }) => generateFolderName(i + 1, config, currentDate, undefined, row));
+    }
+
+    const names: string[] = [];
+    for (let i = previewed + 1; i <= getTotalCount(config); i++) {
+        names.push(generateFolderName(i, config, currentDate));
+    }
+    return names;
+};
+
+export interface CreateFoldersResult {
+    success: boolean;
+    error?: string;
+    /** Stopped early. The folders before that point are complete, with their subfolders. */
+    cancelled: boolean;
+    stats: FolderCreationStats;
+    filesCreated: number;
+}
 
 /**
  * Creates folders based on configuration and preview nodes
@@ -940,28 +980,19 @@ const createPreCreationFiles = async (
  * @param nodes - Preview nodes (may include edited names)
  * @param onProgress - Progress callback
  * @param onNodeUpdate - Callback to update node status
+ * @param onStatsUpdate - Callback to update statistics
+ * @param token - Checked before each folder and file. Cancelling lets the current one finish
  */
 export const createFolders = async (
     config: FolderConfig,
     nodes: PreviewNode[],
     onProgress: (current: number, total: number, status: string) => void,
     onNodeUpdate?: (updatedNodes: PreviewNode[]) => void,
-    onStatsUpdate?: (stats: FolderCreationStats) => void
-): Promise<{ success: boolean; error?: string }> => {
-    if (!config.rootPath) {
-        return { success: false, error: "Root path is required" };
-    }
-
-    // We only create nodes that are NOT placeholders
-    const validNodes = nodes.filter(n => n.id !== 'more-placeholder');
-    const updatedNodes = [...validNodes];
-
-    const totalCount = getTotalCount(config); // Use the true total count
-    let createdCount = 0;
-    const errors: string[] = [];
-
-    // Initialize stats
-    const currentStats: FolderCreationStats = {
+    onStatsUpdate?: (stats: FolderCreationStats) => void,
+    token?: CancellationToken
+): Promise<CreateFoldersResult> => {
+    const totalCount = getTotalCount(config);
+    const stats: FolderCreationStats = {
         total: totalCount,
         success: 0,
         error: 0,
@@ -969,242 +1000,107 @@ export const createFolders = async (
         pending: totalCount
     };
 
-    // Helper to update stats
-    const updateStats = (status: 'success' | 'error' | 'exists') => {
-        currentStats.pending--;
-        currentStats[status]++;
-        onStatsUpdate?.({ ...currentStats });
-    };
+    if (!config.rootPath) {
+        return { success: false, error: "Root path is required", cancelled: false, stats, filesCreated: 0 };
+    }
 
-    // 1. Create editable nodes (The PreviewNodes contain potential renames)
-    // We must prioritize these and assume they map 1:1 to the first N items of the execution list.
-    for (let i = 0; i < validNodes.length; i++) {
-        const node = validNodes[i];
-        createdCount++;
-        const fullPath = await join(config.rootPath, node.name);
+    const updatedNodes = [...nodes];
+    const errors: string[] = [];
+    let cancelled = false;
+    let filesCreated = 0;
 
-        onProgress(createdCount, totalCount, `Creating ${node.name}...`);
+    // The preview's folders come first, as their names may have been edited. It also holds files,
+    // which are created last, and a placeholder for the rest.
+    const previewed = nodes
+        .map((node, nodeIndex) => ({ node, nodeIndex }))
+        .filter(({ node }) => node.type === 'folder' && node.id !== 'more-placeholder');
+    const subfolderNames = config.subfolders
+        .split(/[\n,]/)
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0)
+        .map((s) => `${config.subfolderPrefix}${s}${config.subfolderSuffix}`);
+
+    const queue: { name: string; subfolders: string[]; nodeIndex?: number }[] = [
+        ...previewed.map(({ node, nodeIndex }) => ({
+            name: node.name,
+            subfolders: (node.children || [])
+                .filter((child) => child.type === 'folder' && child.name?.trim())
+                .map((child) => child.name),
+            nodeIndex
+        })),
+        ...getUnpreviewedNames(config, previewed.length).map((name) => ({
+            name,
+            subfolders: subfolderNames
+        }))
+    ];
+
+    for (let i = 0; i < queue.length; i++) {
+        if (token?.isCancelled()) {
+            cancelled = true;
+            break;
+        }
+
+        const { name, subfolders, nodeIndex } = queue[i];
+        onProgress(i + 1, totalCount, `Creating ${name}...`);
+
+        let status: 'success' | 'exists' | 'error' = 'success';
+        let errorMessage: string | undefined;
 
         try {
-            const folderExists = await exists(fullPath);
-
-            let currentStatus: 'success' | 'exists' | 'error' = 'success';
-
-            if (folderExists && !config.overwrite) {
-                currentStatus = 'exists';
-                // Use the existing folder
+            const fullPath = await join(config.rootPath, name);
+            if ((await exists(fullPath)) && !config.overwrite) {
+                status = 'exists';
             } else {
                 await mkdir(fullPath, { recursive: true });
             }
 
-            updateStats(currentStatus);
-
-            // Create subfolders
-            if (node.children && node.children.length > 0) {
-                for (const child of node.children) {
-                    // Skip if child name is empty or invalid
-                    if (!child.name || child.name.trim().length === 0) {
-                        continue;
-                    }
-                    const subPath = await join(fullPath, child.name);
-                    try {
-                        const subExists = await exists(subPath);
-                        if (!subExists || config.overwrite) {
-                            await mkdir(subPath, { recursive: true });
-                            console.log(`Created subfolder: ${subPath}`);
-                        }
-                    } catch (subError: any) {
-                        console.error(`Failed to create subfolder ${subPath}:`, subError);
-                        // Continue with other subfolders even if one fails
-                    }
-                }
-            }
-
-            updatedNodes[i] = { ...node, status: currentStatus };
-            onNodeUpdate?.([...updatedNodes]);
-
-        } catch (error: any) {
-            const errorMessage = error?.message || 'Unknown error occurred';
-            errors.push(`${node.name}: ${errorMessage}`);
-            updatedNodes[i] = { ...node, status: 'error', errorMessage };
-            onNodeUpdate?.([...updatedNodes]);
-            updateStats('error');
-            console.error(`Failed to create ${fullPath}`, error);
-        }
-    }
-
-    // 2. Create remaining folders (if any) generated procedurally
-    // This handles the > 50 case where we didn't show them in preview
-    if (config.creationMode === 'pattern' && totalCount > validNodes.length) {
-        const subfolderNames = config.subfolders
-            .split(/[\n,]/)
-            .map((s) => s.trim())
-            .filter((s) => s.length > 0);
-
-        const currentDate = new Date();
-
-        for (let i = validNodes.length + 1; i <= totalCount; i++) {
-            const folderName = generateFolderName(i, config, currentDate);
-            const fullPath = await join(config.rootPath, folderName);
-
-            onProgress(i, totalCount, `Creating ${folderName}...`);
-
-            try {
-                const folderExists = await exists(fullPath);
-
-                let currentStatus: 'success' | 'exists' | 'error' = 'success';
-
-                if (folderExists && !config.overwrite) {
-                    currentStatus = 'exists';
-                    // Logic proceeds to subfolders
-                } else {
-                    await mkdir(fullPath, { recursive: true });
-                }
-
-                updateStats(currentStatus);
-
-                for (const sub of subfolderNames) {
-                    // Apply subfolder prefix/suffix here too for consistent behavior on non-previewed items
-                    const subName = `${config.subfolderPrefix}${sub}${config.subfolderSuffix}`;
-                    const subPath = await join(fullPath, subName);
-
-                    const subExists = await exists(subPath);
-                    if (!subExists || config.overwrite) {
+            for (const subfolder of subfolders) {
+                try {
+                    const subPath = await join(fullPath, subfolder);
+                    if (config.overwrite || !(await exists(subPath))) {
                         await mkdir(subPath, { recursive: true });
                     }
-                }
-            } catch (error: any) {
-                const errorMessage = error?.message || 'Unknown error occurred';
-                errors.push(`${folderName}: ${errorMessage}`);
-                updateStats('error');
-                console.error(`Failed to create ${fullPath}`, error);
-            }
-        }
-    } else if (config.creationMode === 'list') {
-        const allListItems = config.folderList
-            .split(/[\n,]/)
-            .map(l => l.trim())
-            .filter(l => l.length > 0);
-
-        // If there are more items than previewed (cap 50), create the rest
-        if (allListItems.length > validNodes.length) {
-            const subfolderNames = config.subfolders
-                .split(/[\n,]/)
-                .map((s) => s.trim())
-                .filter((s) => s.length > 0);
-
-            const currentDate = new Date();
-
-            for (let i = validNodes.length; i < allListItems.length; i++) {
-                const rawName = allListItems[i];
-                const folderName = generateFolderName(i + 1, config, currentDate, rawName);
-
-                const fullPath = await join(config.rootPath, folderName);
-
-                onProgress(i + 1, allListItems.length, `Creating ${folderName}...`);
-
-                try {
-                    const folderExists = await exists(fullPath);
-                    let currentStatus: 'success' | 'exists' | 'error' = 'success';
-
-                    if (folderExists && !config.overwrite) {
-                        currentStatus = 'exists';
-                    } else {
-                        await mkdir(fullPath, { recursive: true });
-                    }
-
-                    updateStats(currentStatus);
-
-                    for (const sub of subfolderNames) {
-                        const subName = `${config.subfolderPrefix}${sub}${config.subfolderSuffix}`;
-                        const subPath = await join(fullPath, subName);
-
-                        const subExists = await exists(subPath);
-                        if (!subExists || config.overwrite) {
-                            await mkdir(subPath, { recursive: true });
-                        }
-                    }
-
                 } catch (error: any) {
-                    const errorMessage = error?.message || 'Unknown error occurred';
-                    errors.push(`${folderName}: ${errorMessage}`);
-                    updateStats('error');
-                    console.error(`Failed to create ${fullPath}`, error);
+                    // The other subfolders can still be created
+                    errors.push(`${name}/${subfolder}: ${error?.message || error || 'Unknown error occurred'}`);
                 }
             }
+        } catch (error: any) {
+            status = 'error';
+            errorMessage = String(error?.message || error || 'Unknown error occurred');
+            errors.push(`${name}: ${errorMessage}`);
+            console.error(`Failed to create ${name}`, error);
         }
-    } else if (config.creationMode === 'csv') {
-        // CSV creation for > 50 items (or all items, really we should just loop all if we want to be safe, but we follow the pattern)
-        // Actually, recreate ALL for consistency or just the remaining?
-        // The 'validNodes' logic above creates the first 50 (or whatever was previewed/edited).
-        // So we only need to create the Rest.
 
-        const rows = config.csvRows || [];
-        if (rows.length > validNodes.length) {
-            const subfolderNames = config.subfolders
-                .split(/[\n,]/)
-                .map((s) => s.trim())
-                .filter((s) => s.length > 0);
-
-            const currentDate = new Date();
-
-            for (let i = validNodes.length; i < rows.length; i++) {
-                const row = rows[i];
-                const folderName = generateFolderName(i + 1, config, currentDate, undefined, row);
-                const fullPath = await join(config.rootPath, folderName);
-
-                onProgress(i + 1, rows.length, `Creating ${folderName}...`);
-
-                try {
-                    const folderExists = await exists(fullPath);
-                    let currentStatus: 'success' | 'exists' | 'error' = 'success';
-
-                    if (folderExists && !config.overwrite) {
-                        currentStatus = 'exists';
-                    } else {
-                        await mkdir(fullPath, { recursive: true });
-                    }
-
-                    updateStats(currentStatus);
-
-                    for (const sub of subfolderNames) {
-                        const subName = `${config.subfolderPrefix}${sub}${config.subfolderSuffix}`;
-                        const subPath = await join(fullPath, subName);
-
-                        const subExists = await exists(subPath);
-                        if (!subExists || config.overwrite) {
-                            await mkdir(subPath, { recursive: true });
-                        }
-                    }
-                } catch (error: any) {
-                    const errorMessage = error?.message || 'Unknown error occurred';
-                    errors.push(`${folderName}: ${errorMessage}`);
-                    updateStats('error');
-                    console.error(`Failed to create ${fullPath}`, error);
-                }
-            }
+        stats.pending--;
+        stats[status]++;
+        onStatsUpdate?.({ ...stats });
+        if (nodeIndex !== undefined) {
+            updatedNodes[nodeIndex] = { ...updatedNodes[nodeIndex], status, errorMessage };
+            onNodeUpdate?.([...updatedNodes]);
         }
     }
 
     // Create pre-creation files if enabled
-    if (config.enableFilePreCreation && config.preCreationFiles && config.preCreationFiles.length > 0) {
-        const enabledFileCount = config.preCreationFiles.filter(f => f.enabled).length;
-        const fileCreationResult = await createPreCreationFiles(
+    if (!cancelled && config.enableFilePreCreation && config.preCreationFiles?.length > 0) {
+        const files = await createPreCreationFiles(
             config,
             updatedNodes,
-            createdCount,  // Continue progress from where folders left off
-            totalCount + enabledFileCount,
+            totalCount,
             onProgress,
-            onNodeUpdate
+            onNodeUpdate,
+            token
         );
-
-        if (!fileCreationResult.success) {
-            errors.push(...fileCreationResult.errors);
-        }
+        errors.push(...files.errors);
+        filesCreated = files.created;
+        cancelled = files.cancelled;
     }
 
     return {
-        success: errors.length === 0,
-        error: errors.length > 0 ? errors.join('; ') : undefined
+        success: !cancelled && errors.length === 0,
+        error: errors.length > 0 ? errors.join('; ') : undefined,
+        cancelled,
+        stats,
+        filesCreated
     };
 };

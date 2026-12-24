@@ -6,7 +6,7 @@
  */
 
 import { toast, toastUndo } from "@/components/ui/use-toast";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   FilePlus,
   FolderOpen,
@@ -35,6 +35,8 @@ import {
   Shuffle,
   Fingerprint,
 } from "lucide-react";
+import { JobCancelled, JobProgress } from "@/components/common/JobProgress";
+import { describeCancelled, useCancellableJob } from "@/hooks/useCancellableJob";
 import { open } from "@tauri-apps/plugin-dialog";
 import { writeTextFile, exists } from "@tauri-apps/plugin-fs";
 import { join } from "@tauri-apps/api/path";
@@ -87,7 +89,6 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
-import { Progress } from "@/components/ui/progress";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Collapsible,
@@ -186,8 +187,11 @@ export const EmptyFiles = () => {
 
   // Status/error messaging (matching Folder Creation UX)
   const [creationStatus, setCreationStatus] = useState<
-    "idle" | "success" | "error"
+    "idle" | "success" | "error" | "cancelled"
   >("idle");
+  const [cancelledMessage, setCancelledMessage] = useState("");
+  const job = useCancellableJob();
+  const createButtonRef = useRef<HTMLButtonElement>(null);
   const [creationError, setCreationError] = useState<string | null>(null);
   const [creationProblems, setCreationProblems] = useState<string[]>([]);
 
@@ -381,14 +385,18 @@ export const EmptyFiles = () => {
       );
       return;
     }
+    resetStatus();
     setIsGenerating(true);
     setGenerationProgress(0);
+    const token = job.start();
 
-    // Apply edits to current preview files before generating full list
-    const currentPreviewWithEdits = previewFiles.map((file) => {
-      const editedName = editedNames.get(file.id);
-      return editedName ? { ...file, name: editedName } : file;
-    });
+    // Apply edits to current preview files before generating full list, and clear the last result
+    const currentPreviewWithEdits = previewFiles.map((file): GeneratedFile => ({
+      ...file,
+      name: editedNames.get(file.id) ?? file.name,
+      status: "pending",
+      errorMessage: undefined,
+    }));
 
     // Generate full list for execution
     const results = await generateExecutionList(
@@ -434,8 +442,13 @@ export const EmptyFiles = () => {
 
     // Create files across all target folders
     let completedCount = 0;
-    for (const targetFolder of targetFolders) {
+    let cancelled = false;
+    creating: for (const targetFolder of targetFolders) {
       for (let i = 0; i < results.length; i++) {
+        if (token.isCancelled()) {
+          cancelled = true;
+          break creating;
+        }
         const file = results[i];
         let newStatus: "success" | "exists" | "error" = "success";
         let errorMsg: string | undefined = undefined;
@@ -480,11 +493,25 @@ export const EmptyFiles = () => {
       }
     }
 
+    // The page shows every tenth item while it runs
+    setStats({ ...currentStats });
+    setPreviewFiles([...results]);
     setIsGenerating(false);
     setGenerationProgress(100);
+    job.finish();
 
     // Set success/error status for visual feedback
-    if (currentStats.error > 0) {
+    if (cancelled) {
+      setCancelledMessage(
+        describeCancelled("files", {
+          created: currentStats.success,
+          total,
+          existed: currentStats.exists,
+          failed: currentStats.error,
+        }),
+      );
+      setCreationStatus("cancelled");
+    } else if (currentStats.error > 0) {
       setCreationStatus("error");
       setCreationError(`${currentStats.error} file(s) failed to create.`);
     } else {
@@ -511,6 +538,16 @@ export const EmptyFiles = () => {
     resetStatus();
     setIsGenerating(true);
     setGenerationProgress(0);
+    const token = job.start();
+    const stop = () => {
+      setIsGenerating(false);
+      setGenerationProgress(100);
+      job.finish();
+    };
+    const showCancelled = (created: number, total: number) => {
+      setCancelledMessage(describeCancelled("files", { created, total }));
+      setCreationStatus("cancelled");
+    };
 
     let entriesToCreate: Awaited<ReturnType<typeof resolvePropagationTargets>>;
     try {
@@ -530,6 +567,11 @@ export const EmptyFiles = () => {
       const problems = new Set<string>();
       const seen = new Set<string>();
       for (const e of entriesToCreate) {
+        if (token.isCancelled()) {
+          showCancelled(0, entriesToCreate.length);
+          stop();
+          return;
+        }
         const name = `${e.fileName}.${e.extension}`;
         const invalid =
           validateFileNameChars(e.fileName) || validateExtension(e.extension);
@@ -549,14 +591,14 @@ export const EmptyFiles = () => {
           `No files were created. ${problems.size === 1 ? "Fix this problem" : `Fix these ${problems.size} problems`} and try again.`,
           [...problems],
         );
-        setIsGenerating(false);
+        stop();
         return;
       }
     } catch (err: unknown) {
       showProblems(
         `No files were created: ${err instanceof Error ? err.message : String(err)}`,
       );
-      setIsGenerating(false);
+      stop();
       return;
     }
 
@@ -567,6 +609,10 @@ export const EmptyFiles = () => {
 
     try {
       for (const e of entriesToCreate) {
+        if (token.isCancelled()) {
+          showCancelled(created, total);
+          return;
+        }
         await writeTextFile(e.fullPath, "");
         created++;
         setGenerationProgress((created / total) * 100);
@@ -581,8 +627,7 @@ export const EmptyFiles = () => {
         `File creation failed at "${failedEntry?.fileName}.${failedEntry?.extension}": ${msg}. ${created} of ${total} files were created.`,
       );
     } finally {
-      setIsGenerating(false);
-      setGenerationProgress(100);
+      stop();
     }
   };
 
@@ -1652,6 +1697,7 @@ export const EmptyFiles = () => {
                   </div>
 
                   <Button
+                    ref={createButtonRef}
                     onClick={
                       config.creationMode === "map"
                         ? handleCreateMap
@@ -1667,13 +1713,12 @@ export const EmptyFiles = () => {
 
               {/* Progress Bar */}
               {isGenerating && (
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>Progress</span>
-                    <span>{Math.round(generationProgress)}%</span>
-                  </div>
-                  <Progress value={generationProgress} className="h-2" />
-                </div>
+                <JobProgress
+                  value={generationProgress}
+                  cancelling={job.cancelling}
+                  onCancel={job.cancel}
+                  returnFocus={createButtonRef}
+                />
               )}
 
               {/* Status / Error Messages (matching Folder Creation) */}
@@ -1700,6 +1745,9 @@ export const EmptyFiles = () => {
                       )}
                     </div>
                   </motion.div>
+                )}
+                {creationStatus === "cancelled" && (
+                  <JobCancelled key="cancelled" message={cancelledMessage} />
                 )}
                 {creationStatus === "success" && (
                   <motion.div
