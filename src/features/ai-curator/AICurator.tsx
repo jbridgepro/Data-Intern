@@ -393,7 +393,7 @@ export function AICurator() {
                         )}
                       </Button>
                     )}
-                    <Button variant="ghost" size="sm" onClick={() => setShowSettings(!showSettings)}>
+                    <Button aria-label="Curation settings" variant="ghost" size="sm" onClick={() => setShowSettings(!showSettings)}>
                       <SettingsIcon className="h-4 w-4" />
                     </Button>
                   </div>
@@ -404,12 +404,13 @@ export function AICurator() {
                   <label className="text-sm font-medium mb-1.5 block">Source Directory</label>
                   <div className="flex gap-2">
                     <Input
+                      aria-label="Source directory"
                       value={directory}
                       onChange={(e) => setDirectory(e.target.value)}
                       placeholder="Select or type directory path..."
                       className="flex-1"
                     />
-                    <Button variant="outline" onClick={handleSelectDirectory} size="icon">
+                    <Button aria-label="Choose source directory" variant="outline" onClick={handleSelectDirectory} size="icon">
                       <FolderOpen className="h-4 w-4" />
                     </Button>
                   </div>
@@ -417,7 +418,7 @@ export function AICurator() {
 
                 <div>
                   <label className="text-sm font-medium mb-2 block">Curation Mode</label>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-3">
                     {(Object.entries(MODE_DESCRIPTIONS) as [CurationMode, typeof modeInfo][]).map(([key, info]) => (
                       <button
                         key={key}
@@ -441,7 +442,7 @@ export function AICurator() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-4">
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="text-sm font-medium block">Service Type</label>
@@ -468,7 +469,7 @@ export function AICurator() {
                       setServiceType(v as ServiceType);
                       setActivePrompt(getServicePromptText(v));
                     }}>
-                      <SelectTrigger className="w-full">
+                      <SelectTrigger aria-label="Service type" className="w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -499,6 +500,7 @@ export function AICurator() {
                           )}
                         </div>
                         <textarea
+                          aria-label="Curation prompt"
                           value={activePrompt}
                           onChange={(e) => handleUpdatePrompt(e.target.value)}
                           placeholder="Curation prompt template..."
@@ -607,7 +609,7 @@ export function AICurator() {
                         });
                       }}
                     >
-                      <SelectTrigger className="w-full">
+                      <SelectTrigger aria-label="Provider" className="w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -661,7 +663,7 @@ export function AICurator() {
                           }
                         }}
                       >
-                        <SelectTrigger className="w-full">
+                        <SelectTrigger aria-label="Model" className="w-full">
                           <SelectValue placeholder={settings.provider === 'ollama' && ollamaModels.length === 0 ? "No models found" : "Select model..."} />
                         </SelectTrigger>
                         <SelectContent>
@@ -702,6 +704,7 @@ export function AICurator() {
 
                     {showCustomInput && (
                       <Input
+                        aria-label="Custom model ID"
                         value={settings.preferredModel}
                         onChange={(e) => setSettings({ ...settings, preferredModel: e.target.value })}
                         placeholder={
@@ -795,12 +798,8 @@ export function AICurator() {
                 </div>
 
                 <div className="flex items-center gap-3 pt-2">
-                  <Button onClick={handleStart} disabled={!directory || isRunning} size="lg">
-                    {isRunning ? (
-                      <><StopCircle className="h-4 w-4 mr-1" /> Running...</>
-                    ) : (
-                      <><Play className="h-4 w-4 mr-1" /> Start {modeInfo.label}</>
-                    )}
+                  <Button onClick={handleStart} loading={isRunning} disabled={!directory} size="lg">
+                    <Play className="h-4 w-4 mr-1" /> Start {modeInfo.label}
                   </Button>
                   {isRunning && (
                     <Button variant="destructive" size="sm" onClick={cancel}>
@@ -810,22 +809,22 @@ export function AICurator() {
                 </div>
 
                 {showSettings && (
-                  <div className="grid grid-cols-3 gap-4 p-4 rounded-lg bg-muted/50">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-4 p-4 rounded-lg bg-muted/50">
                     <div>
                       <label className="text-xs font-medium mb-1 block">Batch Size</label>
-                      <Input type="number" value={settings.maxBatchSize}
+                      <Input aria-label="Batch size" type="number" value={settings.maxBatchSize}
                         onChange={(e) => setSettings({ ...settings, maxBatchSize: Number(e.target.value) || 10 })}
                         min={1} max={50} />
                     </div>
                     <div>
                       <label className="text-xs font-medium mb-1 block">Confidence Threshold</label>
-                      <Input type="number" value={settings.confidenceThreshold}
+                      <Input aria-label="Confidence threshold" type="number" value={settings.confidenceThreshold}
                         onChange={(e) => setSettings({ ...settings, confidenceThreshold: Number(e.target.value) || 70 })}
                         min={0} max={100} />
                     </div>
                     <div>
                       <label className="text-xs font-medium mb-1 block">Max AI Calls/Job</label>
-                      <Input type="number" value={settings.maxAiCallsPerJob}
+                      <Input aria-label="Maximum AI calls per job" type="number" value={settings.maxAiCallsPerJob}
                         onChange={(e) => setSettings({ ...settings, maxAiCallsPerJob: Number(e.target.value) || 200 })}
                         min={1} max={10000} />
                     </div>
@@ -833,7 +832,7 @@ export function AICurator() {
                       <label className="text-xs font-medium mb-1 block">Skip Duplicates</label>
                       <Select value={settings.skipAiForExactDuplicates ? 'true' : 'false'}
                         onValueChange={(v) => setSettings({ ...settings, skipAiForExactDuplicates: v === 'true' })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label="Skip duplicates"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="true">Enabled</SelectItem>
                           <SelectItem value="false">Disabled</SelectItem>
@@ -844,7 +843,7 @@ export function AICurator() {
                       <label className="text-xs font-medium mb-1 block">Skip Low Res</label>
                       <Select value={settings.skipAiForLowResolution ? 'true' : 'false'}
                         onValueChange={(v) => setSettings({ ...settings, skipAiForLowResolution: v === 'true' })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label="Skip low resolution"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="true">Enabled</SelectItem>
                           <SelectItem value="false">Disabled</SelectItem>
@@ -855,7 +854,7 @@ export function AICurator() {
                       <label className="text-xs font-medium mb-1 block">Notifications</label>
                       <Select value={settings.enableNotifications ? 'true' : 'false'}
                         onValueChange={(v) => setSettings({ ...settings, enableNotifications: v === 'true' })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label="Notifications"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="true">Enabled</SelectItem>
                           <SelectItem value="false">Disabled</SelectItem>
@@ -864,14 +863,14 @@ export function AICurator() {
                     </div>
                     <div>
                       <label className="text-xs font-medium mb-1 block">File Size Limit (MB)</label>
-                      <Input type="number"
+                      <Input aria-label="File size limit in MB" type="number"
                         value={settings.fileSizeLimitBytes / (1024 * 1024)}
                         onChange={(e) => setSettings({ ...settings, fileSizeLimitBytes: (Number(e.target.value) || 20) * 1024 * 1024 })}
                         min={1} max={1000} />
                     </div>
                     <div>
                       <label className="text-xs font-medium mb-1 block">Monthly AI Budget ($)</label>
-                      <Input type="number"
+                      <Input aria-label="Monthly AI budget in dollars" type="number"
                         value={settings.monthlyAiBudgetCents / 100}
                         onChange={(e) => setSettings({ ...settings, monthlyAiBudgetCents: (Number(e.target.value) || 500) * 100 })}
                         min={0} max={100000} />
@@ -880,7 +879,7 @@ export function AICurator() {
                       <label className="text-xs font-medium mb-1 block">Default Mode</label>
                       <Select value={settings.defaultMode}
                         onValueChange={(v) => setSettings({ ...settings, defaultMode: v as CurationMode })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label="Default mode"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="fast_sort">Fast Sort</SelectItem>
                           <SelectItem value="smart_sort">Smart Sort</SelectItem>
@@ -892,22 +891,22 @@ export function AICurator() {
                     <div className="col-span-3">
                       <Separator className="my-2" />
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Classification Score Thresholds</h4>
-                      <div className="grid grid-cols-3 gap-4">
+                      <div className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-4">
                         <div>
                           <label className="text-xs font-medium mb-1 block">Best Selects Threshold</label>
-                          <Input type="number" value={settings.bestSelectsThreshold ?? 70}
+                          <Input aria-label="Best selects threshold" type="number" value={settings.bestSelectsThreshold ?? 70}
                             onChange={(e) => setSettings({ ...settings, bestSelectsThreshold: Number(e.target.value) })}
                             min={0} max={100} />
                         </div>
                         <div>
                           <label className="text-xs font-medium mb-1 block">Usable Secondary Threshold</label>
-                          <Input type="number" value={settings.usableSecondaryThreshold ?? 40}
+                          <Input aria-label="Usable secondary threshold" type="number" value={settings.usableSecondaryThreshold ?? 40}
                             onChange={(e) => setSettings({ ...settings, usableSecondaryThreshold: Number(e.target.value) })}
                             min={0} max={100} />
                         </div>
                         <div>
                           <label className="text-xs font-medium mb-1 block">Needs Editing Threshold</label>
-                          <Input type="number" value={settings.needsEditingThreshold ?? 20}
+                          <Input aria-label="Needs editing threshold" type="number" value={settings.needsEditingThreshold ?? 20}
                             onChange={(e) => setSettings({ ...settings, needsEditingThreshold: Number(e.target.value) })}
                             min={0} max={100} />
                         </div>
@@ -925,11 +924,12 @@ export function AICurator() {
                           <Badge key={tag} variant="secondary" className="text-xs flex items-center gap-1">
                             {tag}
                             <button
+                              aria-label={`Remove tag ${tag}`}
                               onClick={() => {
                                 const updatedTags = (settings.evaluationTags || []).filter(t => t !== tag);
                                 setSettings({ ...settings, evaluationTags: updatedTags });
                               }}
-                              className="text-muted-foreground hover:text-foreground"
+                              className="inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
                             >
                               <X className="h-3 w-3" />
                             </button>
@@ -941,6 +941,7 @@ export function AICurator() {
                       </div>
                       <div className="flex gap-2">
                         <Input
+                          aria-label="New tag"
                           placeholder="Add custom tag (e.g. action, portrait)..."
                           value={newTagInput}
                           onChange={(e) => setNewTagInput(e.target.value)}
@@ -965,7 +966,7 @@ export function AICurator() {
                     <CardHeader className="pb-2 py-3">
                       <CardTitle className="text-sm flex items-center justify-between">
                         <span>Notifications ({notifications.length})</span>
-                        <Button variant="ghost" size="sm" onClick={() => setShowNotifications(false)}>
+                        <Button aria-label="Close notifications" variant="ghost" size="sm" onClick={() => setShowNotifications(false)}>
                           <X className="h-3 w-3" />
                         </Button>
                       </CardTitle>
@@ -1034,7 +1035,7 @@ export function AICurator() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-6 text-[10px] px-2 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                            className="h-6 text-[10px] px-2 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover-none:opacity-100 transition-opacity"
                             onClick={(e) => { e.stopPropagation(); handleResume(run); }}
                             title="Resume this run from the beginning"
                           >
@@ -1129,7 +1130,8 @@ export function AICurator() {
               <div className="text-xs mt-0.5 opacity-90 line-clamp-3">{lastError.message}</div>
             </div>
             <button
-              className="shrink-0 opacity-70 hover:opacity-100"
+              aria-label="Dismiss error"
+              className="inline-flex items-center justify-center shrink-0 opacity-70 hover:opacity-100"
               onClick={clearError}
             >
               <X className="h-4 w-4" />

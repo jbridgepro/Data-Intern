@@ -121,7 +121,7 @@ export const ToolExecutionCard = ({
   };
 
   return (
-    <div className={cn("rounded-lg border transition-all duration-200", getStatusColor())}>
+    <div className={cn("rounded-lg border transition", getStatusColor())}>
       <button 
         onClick={() => setIsOpen(!isOpen)}
         className="w-full flex items-center justify-between p-3 text-left hover:bg-black/5 dark:hover:bg-white/5 transition-colors rounded-lg"

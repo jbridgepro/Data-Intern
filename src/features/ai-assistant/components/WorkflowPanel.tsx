@@ -308,7 +308,7 @@ export const WorkflowPanel = ({
               setParameterValues((prev) => ({ ...prev, [param.name]: v }))
             }
           >
-            <SelectTrigger>
+            <SelectTrigger aria-label={param.label}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -324,6 +324,7 @@ export const WorkflowPanel = ({
       case "number":
         return (
           <Input
+            aria-label={param.label}
             type="number"
             value={value}
             onChange={(e) =>
@@ -339,6 +340,7 @@ export const WorkflowPanel = ({
       default:
         return (
           <Input
+            aria-label={param.label}
             value={value || ""}
             onChange={(e) =>
               setParameterValues((prev) => ({
@@ -407,7 +409,7 @@ export const WorkflowPanel = ({
             </CardDescription>
           </div>
           {onClose && (
-            <Button variant="ghost" size="sm" onClick={onClose}>
+            <Button aria-label="Close workflows" variant="ghost" size="sm" onClick={onClose}>
               <X className="h-4 w-4" />
             </Button>
           )}
@@ -452,6 +454,7 @@ export const WorkflowPanel = ({
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label="Search workflows"
                 placeholder="Search workflows..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -464,7 +467,7 @@ export const WorkflowPanel = ({
                 value={categoryFilter}
                 onValueChange={(v) => setCategoryFilter(v as any)}
               >
-                <SelectTrigger className="flex-1">
+                <SelectTrigger aria-label="Filter by category" className="flex-1">
                   <SelectValue placeholder="Category" />
                 </SelectTrigger>
                 <SelectContent>
@@ -482,6 +485,7 @@ export const WorkflowPanel = ({
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
+                      aria-label="Show favorites only"
                       variant={showFavoritesOnly ? "default" : "outline"}
                       size="icon"
                       onClick={() => setShowFavoritesOnly(!showFavoritesOnly)}
@@ -514,7 +518,7 @@ export const WorkflowPanel = ({
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button variant="outline" size="icon" onClick={handleExport}>
+                  <Button aria-label="Export workflows" variant="outline" size="icon" onClick={handleExport}>
                     <Download className="h-4 w-4" />
                   </Button>
                 </TooltipTrigger>
@@ -552,6 +556,7 @@ export const WorkflowPanel = ({
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
+                              aria-label={selectedWorkflow.isFavorite ? "Remove from favorites" : "Add to favorites"}
                               variant="ghost"
                               size="icon"
                               className="h-8 w-8"
@@ -577,6 +582,7 @@ export const WorkflowPanel = ({
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
+                              aria-label="Duplicate workflow"
                               variant="ghost"
                               size="icon"
                               className="h-8 w-8"
@@ -696,19 +702,10 @@ export const WorkflowPanel = ({
                 <Button
                   className="w-full"
                   onClick={handleExecute}
-                  disabled={isExecuting || !selectedWorkflow.isEnabled}
+                  loading={isExecuting} disabled={!selectedWorkflow.isEnabled}
                 >
-                  {isExecuting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Executing...
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-4 w-4 mr-2" />
+                  <Play className="h-4 w-4 mr-2" />
                       Run Workflow
-                    </>
-                  )}
                 </Button>
               </div>
             ) : showTemplates ? (
@@ -827,7 +824,7 @@ export const WorkflowSelector = ({
         if (workflow) onSelect(workflow);
       }}
     >
-      <SelectTrigger>
+      <SelectTrigger aria-label="Workflow">
         <SelectValue placeholder="Select a workflow..." />
       </SelectTrigger>
       <SelectContent>

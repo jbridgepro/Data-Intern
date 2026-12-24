@@ -124,7 +124,7 @@ export const ChatMessage = ({
         {/* Message Bubble - Enhanced Design */}
         <div
           className={cn(
-            "relative overflow-hidden transition-all duration-200",
+            "relative overflow-hidden transition",
             isUser
               ? "bg-gradient-to-br from-blue-500 to-blue-600 text-white rounded-2xl rounded-tr-md shadow-lg shadow-blue-500/20"
               : "bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl rounded-tl-md shadow-sm group-hover:shadow-md",
@@ -209,7 +209,7 @@ export const ChatMessage = ({
           {isAssistant && (
             <div
               className={cn(
-                "absolute top-2 right-2 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-all duration-200",
+                "absolute top-2 right-2 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover-none:opacity-100 transition",
                 "bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm rounded-lg p-0.5 shadow-sm border border-slate-200/50 dark:border-slate-700/50",
               )}
             >
@@ -261,7 +261,7 @@ export const ChatMessage = ({
           {isUser && onDelete && (
             <div
               className={cn(
-                "absolute top-2 left-2 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-all duration-200",
+                "absolute top-2 left-2 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover-none:opacity-100 transition",
                 "bg-white/20 dark:bg-slate-800/50 backdrop-blur-sm rounded-lg p-0.5 shadow-sm",
               )}
             >

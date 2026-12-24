@@ -131,7 +131,7 @@ export const ReasoningChain = ({
 
   return (
     <Card className={cn(
-      "mt-3 border-2 transition-all duration-300",
+      "mt-3 border-2 transition",
       isProcessing 
         ? "border-purple-300 dark:border-purple-700 bg-gradient-to-r from-purple-50/50 to-blue-50/50 dark:from-purple-900/20 dark:to-blue-900/20 shadow-lg shadow-purple-100/50 dark:shadow-purple-900/20" 
         : "border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30",
@@ -214,7 +214,7 @@ export const ReasoningChain = ({
                 {/* Step Number Badge */}
                 <div className="absolute -left-3 top-0">
                   <div className={cn(
-                    "w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold border-2 border-white dark:border-slate-900 transition-all duration-300",
+                    "w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold border-2 border-white dark:border-slate-900 transition",
                     getStepColor(step.type)
                   )}>
                     {step.step}

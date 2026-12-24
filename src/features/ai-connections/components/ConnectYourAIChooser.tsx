@@ -258,14 +258,10 @@ export function ConnectYourAIChooser() {
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={testingId === conn.id}
+                      loading={testingId === conn.id}
                       onClick={() => handleTest(conn.id)}
                     >
-                      {testingId === conn.id ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        'Test'
-                      )}
+                      Test
                     </Button>
                     <Button
                       size="icon"
@@ -351,6 +347,7 @@ export function ConnectYourAIChooser() {
                   Connect {activeProviderInfo.name}
                 </h4>
                 <Button
+                  aria-label="Close"
                   size="icon"
                   variant="ghost"
                   onClick={() => {
@@ -397,8 +394,7 @@ export function ConnectYourAIChooser() {
               {loginMode === 'plan' || loginMode === 'oauth' ? (
                 <div className="space-y-3">
                   {!pendingOAuth ? (
-                    <Button onClick={() => void handleStartOAuth()} disabled={busy} className="gap-2">
-                      {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+                    <Button onClick={() => void handleStartOAuth()} loading={busy} className="gap-2">
                       Sign in with {activeProviderInfo.name}
                     </Button>
                   ) : (
@@ -432,6 +428,7 @@ export function ConnectYourAIChooser() {
                           </p>
                           <div className="flex gap-2">
                             <Input
+                              aria-label="Sign-in code"
                               value={manualCode}
                               onChange={(e) => setManualCode(e.target.value)}
                               placeholder="Paste code#state"
@@ -515,8 +512,7 @@ export function ConnectYourAIChooser() {
                     </div>
                   )}
 
-                  <Button onClick={() => void handleSaveKeyOrEndpoint()} disabled={busy}>
-                    {busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                  <Button onClick={() => void handleSaveKeyOrEndpoint()} loading={busy}>
                     Save Connection
                   </Button>
                 </div>

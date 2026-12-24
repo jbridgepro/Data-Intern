@@ -558,6 +558,7 @@ export const VoiceModeOverlay = ({
         )}
         <div className="flex items-center gap-1 pl-2 border-l border-slate-200 dark:border-slate-800">
           <Button
+            aria-label="Expand voice mode"
             size="icon"
             variant="ghost"
             className="h-8 w-8 rounded-full"
@@ -566,6 +567,7 @@ export const VoiceModeOverlay = ({
             <Maximize2 className="w-4 h-4" />
           </Button>
           <Button
+            aria-label="Close voice mode"
             size="icon"
             variant="ghost"
             className="h-8 w-8 rounded-full hover:bg-red-100 hover:text-red-600"
@@ -643,6 +645,7 @@ export const VoiceModeOverlay = ({
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
+                  aria-label="Voice commands help"
                   variant="ghost"
                   size="icon"
                   onClick={() => setShowHelp(!showHelp)}
@@ -662,6 +665,7 @@ export const VoiceModeOverlay = ({
             {/* Settings button */}
             {onOpenSettings && (
               <Button
+                aria-label="Voice settings"
                 variant="ghost"
                 size="icon"
                 onClick={onOpenSettings}
@@ -681,6 +685,7 @@ export const VoiceModeOverlay = ({
               <Minimize2 className="w-5 h-5 opacity-70" />
             </Button>
             <Button
+              aria-label="Close voice mode"
               variant="ghost"
               size="icon"
               onClick={onClose}
@@ -747,6 +752,7 @@ export const VoiceModeOverlay = ({
             {isEditing && pendingTranscript && (
               <div className="flex items-center gap-3 justify-center animate-in fade-in slide-in-from-bottom-2">
                 <Input
+                  aria-label="Edit your message"
                   ref={editInputRef}
                   value={editedText}
                   onChange={(e) => setEditedText(e.target.value)}
@@ -852,9 +858,10 @@ export const VoiceModeOverlay = ({
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
+                aria-label="Voice settings"
                 size="icon"
                 variant="ghost"
-                className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-all hover:scale-110"
+                className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition hover:scale-110"
                 onClick={onOpenSettings}
               >
                 <Settings className="w-5 h-5" />
@@ -864,10 +871,11 @@ export const VoiceModeOverlay = ({
           </Tooltip>
 
           <Button
+            aria-label="Toggle microphone"
             size="lg"
             variant={voiceState === "listening" ? "destructive" : "default"}
             className={cn(
-              "w-20 h-20 rounded-full shadow-2xl transition-all duration-300 hover:scale-105 active:scale-95",
+              "w-20 h-20 rounded-full shadow-2xl transition hover:scale-105 active:scale-95",
               voiceState === "listening"
                 ? "shadow-red-500/30"
                 : "shadow-blue-500/30 bg-gradient-to-br from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700",
@@ -884,9 +892,10 @@ export const VoiceModeOverlay = ({
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
+                aria-label="Voice commands help"
                 size="icon"
                 variant="ghost"
-                className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-all hover:scale-110"
+                className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition hover:scale-110"
                 onClick={() => setShowHelp(!showHelp)}
               >
                 <HelpCircle className="w-5 h-5" />

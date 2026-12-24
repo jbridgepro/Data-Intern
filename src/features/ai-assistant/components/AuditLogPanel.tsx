@@ -302,7 +302,7 @@ export const AuditLogPanel = ({
             </CardDescription>
           </div>
           {onClose && (
-            <Button variant="ghost" size="sm" onClick={onClose}>
+            <Button aria-label="Close audit log" variant="ghost" size="sm" onClick={onClose}>
               <X className="h-4 w-4" />
             </Button>
           )}
@@ -344,6 +344,7 @@ export const AuditLogPanel = ({
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label="Search logs"
                 placeholder="Search logs..."
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
@@ -356,7 +357,7 @@ export const AuditLogPanel = ({
                 value={levelFilter}
                 onValueChange={(v) => setLevelFilter(v as any)}
               >
-                <SelectTrigger className="flex-1">
+                <SelectTrigger aria-label="Filter by level" className="flex-1">
                   <SelectValue placeholder="Level" />
                 </SelectTrigger>
                 <SelectContent>
@@ -373,7 +374,7 @@ export const AuditLogPanel = ({
                 value={categoryFilter}
                 onValueChange={(v) => setCategoryFilter(v as any)}
               >
-                <SelectTrigger className="flex-1">
+                <SelectTrigger aria-label="Filter by category" className="flex-1">
                   <SelectValue placeholder="Category" />
                 </SelectTrigger>
                 <SelectContent>
@@ -433,7 +434,11 @@ export const AuditLogPanel = ({
                       className="flex items-center gap-2 cursor-pointer"
                       onClick={() => toggleExpanded(log.id)}
                     >
-                      <button className="p-0.5">
+                      <button
+                        className="inline-flex items-center justify-center p-0.5"
+                        aria-label="Details"
+                        aria-expanded={expandedItems.has(log.id)}
+                      >
                         {expandedItems.has(log.id) ? (
                           <ChevronDown className="h-4 w-4 text-muted-foreground" />
                         ) : (

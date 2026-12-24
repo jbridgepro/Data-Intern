@@ -409,7 +409,7 @@ export const AgentCard = ({
         </div>
 
         {/* Hover Indicator that more options available on click */}
-        <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute right-2 top-8 md:top-auto md:bottom-2">
+        <div className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover-none:opacity-100 transition-opacity absolute right-2 top-8 md:top-auto md:bottom-2">
            <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
         </div>
       </div>

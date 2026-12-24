@@ -406,7 +406,7 @@ export const AgentSidebar = ({
             {/* Filter and Sort Controls */}
             <div className="flex gap-2">
               <Select value={filterOption} onValueChange={(value) => setFilterOption(value as FilterOption)}>
-                <SelectTrigger size="sm" className="flex-1 h-8 text-xs">
+                <SelectTrigger aria-label="Filter agents" size="sm" className="flex-1 h-8 text-xs">
                   <Filter className="h-3 w-3 mr-1.5" />
                   <SelectValue />
                 </SelectTrigger>
@@ -421,7 +421,7 @@ export const AgentSidebar = ({
               </Select>
 
               <Select value={sortOption} onValueChange={(value) => setSortOption(value as SortOption)}>
-                <SelectTrigger size="sm" className="flex-1 h-8 text-xs">
+                <SelectTrigger aria-label="Sort agents" size="sm" className="flex-1 h-8 text-xs">
                   <ArrowUpDown className="h-3 w-3 mr-1.5" />
                   <SelectValue />
                 </SelectTrigger>

@@ -341,7 +341,7 @@ export const AIProviderSetupWizard = ({
             key={provider.id}
             onClick={() => handleSelectProvider(provider.id)}
             className={cn(
-              "relative w-full text-left p-4 rounded-xl border-2 transition-all duration-200",
+              "relative w-full text-left p-4 rounded-xl border-2 transition",
               "hover:border-violet-400 hover:bg-violet-50/50 dark:hover:bg-violet-900/20",
               provider.recommended
                 ? "border-violet-300 dark:border-violet-700 bg-violet-50/30 dark:bg-violet-900/10"
@@ -511,6 +511,7 @@ export const AIProviderSetupWizard = ({
                       ollama pull llama3.2:3b
                     </code>
                     <Button
+                      aria-label="Copy command"
                       variant="outline"
                       size="sm"
                       onClick={() => copyToClipboard("ollama pull llama3.2:3b")}
@@ -589,6 +590,7 @@ export const AIProviderSetupWizard = ({
                         ollama pull llama3.2:3b
                       </code>
                       <Button
+                        aria-label="Copy command"
                         variant="ghost"
                         size="sm"
                         className="h-7 w-7 p-0"
@@ -646,22 +648,11 @@ export const AIProviderSetupWizard = ({
       {/* Connect Button */}
       <Button
         onClick={handleTestConnection}
-        disabled={
-          isConnecting || ollamaInstalled !== true || ollamaModels.length === 0
-        }
+        loading={isConnecting} disabled={ollamaInstalled !== true || ollamaModels.length === 0}
         className="w-full gap-2"
       >
-        {isConnecting ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Connecting...
-          </>
-        ) : (
-          <>
-            <Zap className="h-4 w-4" />
+        <Zap className="h-4 w-4" />
             Connect to Ollama
-          </>
-        )}
       </Button>
     </div>
   );
@@ -728,6 +719,7 @@ export const AIProviderSetupWizard = ({
             </p>
             <div className="flex items-center gap-2">
               <Input
+                aria-label="OpenRouter API key"
                 type="password"
                 placeholder="sk-or-v1-..."
                 value={openRouterApiKey}
@@ -781,20 +773,11 @@ export const AIProviderSetupWizard = ({
       {/* Connect Button */}
       <Button
         onClick={handleTestConnection}
-        disabled={isConnecting || !openRouterApiKey.trim()}
+        loading={isConnecting} disabled={!openRouterApiKey.trim()}
         className="w-full gap-2"
       >
-        {isConnecting ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Validating...
-          </>
-        ) : (
-          <>
-            <Zap className="h-4 w-4" />
+        <Zap className="h-4 w-4" />
             Connect to OpenRouter
-          </>
-        )}
       </Button>
     </div>
   );
@@ -864,6 +847,7 @@ export const AIProviderSetupWizard = ({
             </p>
             <div className="flex items-center gap-2">
               <Input
+                aria-label="Anthropic API key"
                 type="password"
                 placeholder="sk-ant-..."
                 value={anthropicApiKey}
@@ -916,20 +900,11 @@ export const AIProviderSetupWizard = ({
       {/* Connect Button */}
       <Button
         onClick={handleTestConnection}
-        disabled={isConnecting || !anthropicApiKey.trim()}
+        loading={isConnecting} disabled={!anthropicApiKey.trim()}
         className="w-full gap-2"
       >
-        {isConnecting ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Validating...
-          </>
-        ) : (
-          <>
-            <Zap className="h-4 w-4" />
+        <Zap className="h-4 w-4" />
             Connect to Anthropic
-          </>
-        )}
       </Button>
     </div>
   );

@@ -252,6 +252,7 @@ export const OperationHistoryPanel = ({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
+                    aria-label="Undo last operation"
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7"
@@ -268,6 +269,7 @@ export const OperationHistoryPanel = ({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
+                    aria-label="Redo last operation"
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7"
@@ -322,7 +324,7 @@ export const OperationHistoryPanel = ({
             </CardDescription>
           </div>
           {onClose && (
-            <Button variant="ghost" size="sm" onClick={onClose}>
+            <Button aria-label="Close history" variant="ghost" size="sm" onClick={onClose}>
               <X className="h-4 w-4" />
             </Button>
           )}
@@ -410,7 +412,11 @@ export const OperationHistoryPanel = ({
                       className="flex items-center gap-2 cursor-pointer"
                       onClick={() => toggleExpanded(op.id)}
                     >
-                      <button className="p-0.5">
+                      <button
+                        className="inline-flex items-center justify-center p-0.5"
+                        aria-label="Details"
+                        aria-expanded={expandedItems.has(op.id)}
+                      >
                         {expandedItems.has(op.id) ? (
                           <ChevronDown className="h-4 w-4 text-muted-foreground" />
                         ) : (
@@ -542,6 +548,7 @@ export const UndoRedoToolbar = () => {
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
+              aria-label="Undo last operation"
               variant="ghost"
               size="icon"
               className="h-8 w-8"
@@ -562,6 +569,7 @@ export const UndoRedoToolbar = () => {
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
+              aria-label="Redo last operation"
               variant="ghost"
               size="icon"
               className="h-8 w-8"

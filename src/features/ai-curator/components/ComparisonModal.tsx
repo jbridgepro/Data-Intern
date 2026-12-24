@@ -145,14 +145,14 @@ export function ComparisonModal({ group, onClose, onSelectBest }: ComparisonModa
               <button
                 onClick={prev}
                 aria-label="Previous image"
-                className="absolute left-3 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-2 transition-colors"
+                className="inline-flex items-center justify-center absolute left-3 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-2 transition-colors"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
               <button
                 onClick={next}
                 aria-label="Next image"
-                className="absolute right-3 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-2 transition-colors"
+                className="inline-flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-2 transition-colors"
               >
                 <ChevronRight className="h-5 w-5" />
               </button>

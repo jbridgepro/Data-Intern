@@ -59,7 +59,7 @@ export const PreviewPanel = ({
       <Card className="rounded-none border-0 border-b h-full flex flex-col">
         <CardHeader className="flex flex-row items-center justify-between pb-3">
           <CardTitle className="text-lg">Preview Changes</CardTitle>
-          <Button variant="ghost" size="sm" onClick={onCancel}>
+          <Button aria-label="Close preview" variant="ghost" size="sm" onClick={onCancel}>
             <X className="h-4 w-4" />
           </Button>
         </CardHeader>

@@ -1505,7 +1505,7 @@ export const AIFileAssistantSession = ({
               variant="ghost"
               size="sm"
               onClick={handleSelectDirectory}
-              className="h-9 px-3 bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 rounded-xl border border-slate-200/50 dark:border-slate-700/50 transition-all duration-200"
+              className="h-9 px-3 bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200/80 dark:hover:bg-slate-700/80 rounded-xl border border-slate-200/50 dark:border-slate-700/50 transition"
               title={currentDirectory}
             >
               <FolderOpen className="h-4 w-4 text-violet-500 dark:text-violet-400 mr-2" />
@@ -1518,7 +1518,7 @@ export const AIFileAssistantSession = ({
               variant="ghost"
               size="sm"
               onClick={handleSelectDirectory}
-              className="h-9 px-3 bg-violet-50 dark:bg-violet-900/30 hover:bg-violet-100 dark:hover:bg-violet-900/50 rounded-xl border border-violet-200/50 dark:border-violet-800/50 text-violet-600 dark:text-violet-400 transition-all duration-200"
+              className="h-9 px-3 bg-violet-50 dark:bg-violet-900/30 hover:bg-violet-100 dark:hover:bg-violet-900/50 rounded-xl border border-violet-200/50 dark:border-violet-800/50 text-violet-600 dark:text-violet-400 transition"
             >
               <FolderOpen className="h-4 w-4 mr-2" />
               <span className="text-sm font-medium">Select Folder</span>
@@ -1555,7 +1555,7 @@ export const AIFileAssistantSession = ({
             onClick={() => setShowVoiceSettings(!showVoiceSettings)}
             title="Voice Settings"
             className={cn(
-              "h-9 w-9 p-0 rounded-xl transition-all duration-200",
+              "h-9 w-9 p-0 rounded-xl transition",
               showVoiceSettings
                 ? "bg-violet-100 dark:bg-violet-900/50 text-violet-600 dark:text-violet-400"
                 : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400",
@@ -1571,7 +1571,7 @@ export const AIFileAssistantSession = ({
             onClick={() => setShowSettings(!showSettings)}
             title="AI Settings"
             className={cn(
-              "h-9 w-9 p-0 rounded-xl transition-all duration-200",
+              "h-9 w-9 p-0 rounded-xl transition",
               showSettings
                 ? "bg-violet-100 dark:bg-violet-900/50 text-violet-600 dark:text-violet-400"
                 : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400",
@@ -1907,7 +1907,7 @@ export const AIFileAssistantSession = ({
                                   );
                                 }
                               }}
-                              className="h-9 px-3 flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:border-orange-300 dark:hover:border-orange-700 transition-all"
+                              className="h-9 px-3 flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:border-orange-300 dark:hover:border-orange-700 transition"
                             >
                               <Sparkles className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" />
                               <span className="text-sm text-slate-900 dark:text-slate-100">
@@ -1958,7 +1958,7 @@ export const AIFileAssistantSession = ({
                                   );
                                 }
                               }}
-                              className="h-9 px-3 flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:border-orange-300 dark:hover:border-orange-700 transition-all"
+                              className="h-9 px-3 flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:border-orange-300 dark:hover:border-orange-700 transition"
                             >
                               <Sparkles className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" />
                               <span className="text-sm text-slate-900 dark:text-slate-100">

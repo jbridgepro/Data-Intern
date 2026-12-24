@@ -11,6 +11,7 @@ export const AgentSearch = ({ value, onChange }: AgentSearchProps) => {
     <div className="relative">
       <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
       <Input
+        aria-label="Search agents"
         placeholder="Search Agents..."
         value={value}
         onChange={(e) => onChange(e.target.value)}

@@ -463,14 +463,10 @@ export const VoiceServiceStatus = ({
                   variant="ghost"
                   size="sm"
                   onClick={checkDependencies}
-                  disabled={checkingDeps}
+                  loading={checkingDeps}
                   className="h-6 text-xs ml-auto"
                 >
-                  {checkingDeps ? (
-                    <><Loader2 className="h-3 w-3 mr-1 animate-spin" />Checking</>
-                  ) : (
-                    <><RefreshCw className="h-3 w-3 mr-1" />Recheck</>
-                  )}
+                  <RefreshCw className="h-3 w-3 mr-1" />Recheck
                 </Button>
               </div>
               <div className="space-y-2 text-xs">
@@ -569,6 +565,7 @@ export const VoiceServiceStatus = ({
                             {tip.command}
                           </code>
                           <Button
+                            aria-label="Copy command"
                             variant="ghost"
                             size="sm"
                             onClick={() => copyCommand(tip.command!)}

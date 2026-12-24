@@ -16,7 +16,6 @@ import {
   ChevronRight,
   Clock,
   Inbox,
-  Loader2,
   RotateCcw,
   X,
 } from "lucide-react";
@@ -223,9 +222,9 @@ function PendingCard({ set }: { set: ChangeSet }) {
           size="sm"
           className="h-7 text-xs flex-1"
           onClick={handleApprove}
-          disabled={busy || selected.size === 0}
+          loading={busy} disabled={selected.size === 0}
         >
-          {busy ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Check className="mr-1 h-3 w-3" />}
+          <Check className="mr-1 h-3 w-3" />
           {allSelected ? "Approve" : `Approve ${selected.size}`}
         </Button>
         <Button
@@ -275,8 +274,8 @@ function HistoryRow({ set }: { set: ChangeSet }) {
             {set.status.replace("-", " ")}
           </Badge>
           {canUndo(set) && (
-            <Button size="sm" variant="ghost" className="h-6 px-2 text-[10px]" onClick={handleUndo} disabled={busy}>
-              {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="mr-1 h-3 w-3" />}
+            <Button size="sm" variant="ghost" className="h-6 px-2 text-[10px]" onClick={handleUndo} loading={busy}>
+              <RotateCcw className="mr-1 h-3 w-3" />
               Undo
             </Button>
           )}

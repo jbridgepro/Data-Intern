@@ -291,7 +291,7 @@ export const ContextualToolWidget = ({
     >
       <Card
         className={cn(
-          "overflow-hidden border transition-all duration-300",
+          "overflow-hidden border transition",
           !isExpanded ? "hover:shadow-md hover:border-slate-300 dark:hover:border-slate-600" : "shadow-lg scale-[1.01]",
           widgetData.confirmed ? "border-emerald-500/30 bg-emerald-50/10 dark:bg-emerald-900/5" : "bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm"
         )}
@@ -338,9 +338,9 @@ export const ContextualToolWidget = ({
             </div>
 
             {/* Top Actions */}
-            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover-none:opacity-100 transition-opacity duration-200">
                {!isExpanded && (
-                  <Button variant="ghost" size="sm" className="h-6 w-6 p-0 rounded-full">
+                  <Button variant="ghost" size="sm" aria-label="Show details" aria-expanded={false} className="h-6 w-6 p-0 rounded-full">
                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </Button>
                )}

@@ -31,7 +31,6 @@ import {
   ExternalLink,
   AlertCircle,
   CheckCircle2,
-  Loader2,
   Info,
   Code,
   FileText,
@@ -559,11 +558,9 @@ export const SkillDetailDialog = ({
                   variant="outline"
                   size="sm"
                   onClick={handleToggleEnabled}
-                  disabled={isToggling}
+                  loading={isToggling}
                 >
-                  {isToggling ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : skill.enabled ? (
+                  {skill.enabled ? (
                     <>
                       <PowerOff className="h-4 w-4 mr-2" />
                       Disable
@@ -583,13 +580,9 @@ export const SkillDetailDialog = ({
                   variant="destructive"
                   size="sm"
                   onClick={handleDelete}
-                  disabled={isDeleting}
+                  loading={isDeleting}
                 >
-                  {isDeleting ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <Trash2 className="h-4 w-4 mr-2" />
-                  )}
+                  <Trash2 className="h-4 w-4 mr-2" />
                   Delete
                 </Button>
               )}

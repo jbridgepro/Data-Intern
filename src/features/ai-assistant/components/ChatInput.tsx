@@ -320,7 +320,7 @@ export const ChatInput = ({
         className={cn(
           "relative flex flex-col gap-3 p-4 rounded-2xl",
           "bg-white dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800/80",
-          "shadow-lg shadow-slate-200/50 dark:shadow-slate-950/50 transition-all duration-300",
+          "shadow-lg shadow-slate-200/50 dark:shadow-slate-950/50 transition",
           isFocused &&
             "ring-2 ring-violet-500/20 border-violet-300/50 dark:border-violet-700/50 shadow-xl shadow-violet-500/10",
           disabled && "opacity-50 cursor-not-allowed",
@@ -329,6 +329,7 @@ export const ChatInput = ({
         {/* Input Field (Top) - Enhanced */}
         <div className="w-full relative min-h-[28px]">
           <Textarea
+            aria-label="Message"
             ref={(ref) => {
               // Handle both the internal ref and the forwarded ref logic if needed
               // For now we just use a local ref for resizing
@@ -387,7 +388,7 @@ export const ChatInput = ({
                 size="sm"
                 onClick={handleAttachmentClick}
                 disabled={disabled}
-                className="h-8 w-8 p-0 text-slate-500 hover:text-violet-600 dark:text-slate-400 dark:hover:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-900/30 rounded-xl transition-all duration-200"
+                className="h-8 w-8 p-0 text-slate-500 hover:text-violet-600 dark:text-slate-400 dark:hover:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-900/30 rounded-xl transition"
                 title="Add files, connectors, and more"
               >
                 <Plus className="h-4 w-4" />
@@ -434,7 +435,7 @@ export const ChatInput = ({
                 size="sm"
                 onClick={handleSelectDirectoryClick}
                 disabled={disabled}
-                className="h-8 px-2.5 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:bg-violet-50 dark:hover:bg-violet-900/30 hover:border-violet-200 dark:hover:border-violet-800 text-slate-600 dark:text-slate-300 text-xs gap-1.5 rounded-xl transition-all duration-200"
+                className="h-8 px-2.5 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:bg-violet-50 dark:hover:bg-violet-900/30 hover:border-violet-200 dark:hover:border-violet-800 text-slate-600 dark:text-slate-300 text-xs gap-1.5 rounded-xl transition"
                 title={currentDirectory || "Select working directory"}
               >
                 <FolderOpen className="h-3.5 w-3.5 text-violet-500 dark:text-violet-400 shrink-0" />
@@ -970,7 +971,7 @@ export const ChatInput = ({
                   <AudioLines className="h-4 w-4" />
                 </Button>
                 {/* Tooltip */}
-                <div className="absolute bottom-full right-0 mb-2 px-2 py-1 bg-slate-900 dark:bg-slate-800 text-white text-xs rounded whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50">
+                <div className="absolute bottom-full right-0 mb-2 px-2 py-1 bg-slate-900 dark:bg-slate-800 text-white text-xs rounded whitespace-nowrap opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover-none:opacity-100 transition-opacity pointer-events-none z-50">
                   Voice Mode
                   <div className="absolute top-full right-4 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-slate-900 dark:border-t-slate-800" />
                 </div>
@@ -992,7 +993,7 @@ export const ChatInput = ({
                 "bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700",
                 "text-white border-0",
                 "disabled:opacity-40 disabled:cursor-not-allowed disabled:from-slate-400 disabled:to-slate-500",
-                "transition-all duration-300 shadow-lg shadow-violet-500/25 hover:shadow-xl hover:shadow-violet-500/30",
+                "transition shadow-lg shadow-violet-500/25 hover:shadow-xl hover:shadow-violet-500/30",
                 "hover:scale-105 active:scale-95",
               )}
               title="Send message"

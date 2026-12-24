@@ -234,8 +234,8 @@ export function Automations() {
                 rows={2}
                 className="flex-1"
               />
-              <Button onClick={() => void createWithAI(wish.trim())} disabled={!wish.trim() || !!busy} className="self-end">
-                {busy && !refine ? <Loader2 className="animate-spin" aria-hidden /> : <Sparkles aria-hidden />}
+              <Button onClick={() => void createWithAI(wish.trim())} loading={!!busy && !refine} disabled={!wish.trim() || (!!busy && !!refine)} className="self-end">
+                <Sparkles aria-hidden />
                 Create with AI
               </Button>
             </div>
