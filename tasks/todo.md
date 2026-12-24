@@ -1,6 +1,6 @@
 # Micro-interaction improvements: task list
 
-Details, acceptance criteria and evidence: [plan.md](plan.md). Phases 1 and 2 are built; waiting for review.
+Details, acceptance criteria and evidence: [plan.md](plan.md). Phases 1, 2 and 3 are built; waiting for review.
 
 ## Phase 1: stop losing data and misreporting
 - [x] T1 Safe shortcuts: Ctrl/Cmd+C copies, B only toggles the sidebar, search text persists (S)
@@ -18,10 +18,10 @@ Details, acceptance criteria and evidence: [plan.md](plan.md). Phases 1 and 2 ar
 - [ ] **Checkpoint 2:** three core flows completed by keyboard only; human review (flows pass in Chromium with a simulated file system and database; still to check: packaged macOS and Windows builds, a real SQL server, a screen reader)
 
 ## Phase 3: pointer, touch and motion
-- [ ] T7 Focus, motion and colour tokens (S)
-- [ ] T12 Panels, sidebar and 900x600 layout (M)
-- [ ] T11 Buttons, targets and hover-only controls (L, after T7)
-- [ ] **Checkpoint 3:** repeat audit measurements; human review
+- [x] T7 Focus, motion and colour tokens (S)
+- [x] T12 Panels, sidebar and 900x600 layout (M)
+- [x] T11 Buttons, targets and hover-only controls (L, after T7)
+- [ ] **Checkpoint 3:** repeat audit measurements; human review (measured in Chromium, results in plan.md; still to check: packaged macOS and Windows builds, a real touch screen, a screen reader)
 
 ## Phase 4: deeper work
 - [ ] T13 Keyboard file trees (L, after T11)

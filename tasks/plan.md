@@ -184,6 +184,21 @@ There is no UI test runner in the repo, so UI checks below are manual unless que
 
 **Checkpoint 3:** repeat the measurements in section 3 and compare.
 
+Result, first view of all 14 pages in Chromium, added up. Dialogs and later states were only spot-checked.
+
+| Measure | Before Phase 3 | After |
+|---|---|---|
+| Targets under 24px, mouse, 1440x900 | 169 | 15 (skip link on each page and the terminal's helper field, all visually hidden) |
+| Targets under 44px, touch, 1024x768 | 625 | 15 (the same) |
+| Controls that touch cannot see | 196 | 1 (the terminal's helper field) |
+| Controls with no name | 58 | 0 |
+| Buttons nested in buttons | 112 | 0 |
+| Fields that cut off their value at 900x600 | 4 | 0 |
+| Elements still animating with reduced motion | 987 | 0 |
+| Lowest contrast: focus ring / button text | not measured | 4.8:1 / 4.7:1 over 56 theme combinations |
+
+Left as is: the SQL Wizard explorer gets very little height at 900x600. It did before too, and it needs a layout decision.
+
 ### Phase 4: deeper work
 
 **T13. Keyboard file trees** (B5, C6) · L · after T11

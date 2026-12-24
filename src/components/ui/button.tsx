@@ -39,7 +39,7 @@ type ButtonSize = NonNullable<VariantProps<typeof buttonVariants>["size"]>
 /** An icon has no text, so an icon button must say what it does. */
 type ButtonLabel =
   | { size?: Exclude<ButtonSize, "icon"> | null }
-  | { size: "icon"; "aria-label"?: string }
+  | { size: "icon"; "aria-label": string }
   | { size: "icon"; title: string }
 
 export type ButtonProps = Omit<
