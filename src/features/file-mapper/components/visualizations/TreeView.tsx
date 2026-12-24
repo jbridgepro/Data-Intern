@@ -266,13 +266,13 @@ export function TreeView({ data, config, onRefresh }: TreeViewProps) {
     const indentPx = depth * 24; // 24px per level
 
     return (
-      <div role="presentation" className="font-sans text-sm">
+      <div role="presentation" className="h-full font-sans text-sm">
         <div
           {...tree.rowProps(index)}
           aria-selected={isSelected}
           style={{ paddingLeft: `${indentPx}px` }}
           className={classNames(
-            "flex items-center py-1.5 px-2 rounded-sm cursor-pointer transition-colors group mx-1",
+            "flex h-full items-center px-2 rounded-sm cursor-pointer transition-colors group mx-1",
             isSelected
               ? "bg-blue-50 dark:bg-blue-900/20 border-l-2 border-blue-500 dark:border-blue-400 pl-[calc(0.5rem-2px)]"
               : isDragOver
@@ -291,10 +291,12 @@ export function TreeView({ data, config, onRefresh }: TreeViewProps) {
         >
           {/* Expand Toggle */}
           {node.isDirectory ? (
-             <span
+             <button
+              type="button"
+              tabIndex={-1}
               aria-hidden
               className={classNames(
-                "p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded shrink-0 transition-colors mr-1 cursor-pointer",
+                "inline-flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 rounded shrink-0 transition-colors mr-1 cursor-pointer",
                 !hasChildren && "opacity-50 pointer-events-none"
               )}
               onClick={(e) => {
@@ -308,9 +310,9 @@ export function TreeView({ data, config, onRefresh }: TreeViewProps) {
               ) : (
                 <ChevronRight className="h-4 w-4 text-slate-500" />
               )}
-            </span>
+            </button>
           ) : (
-             <span className="w-5 mr-1" />
+             <span className="w-6 pointer-coarse:w-11 shrink-0 mr-1" />
           )}
 
           {/* Icon */}

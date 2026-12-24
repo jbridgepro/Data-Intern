@@ -1,6 +1,6 @@
 # Micro-interaction improvements: task list
 
-Details, acceptance criteria and evidence: [plan.md](plan.md). Phases 1, 2 and 3 are built; waiting for review.
+Details, acceptance criteria and evidence: [plan.md](plan.md). All four phases are built; waiting for review.
 
 ## Phase 1: stop losing data and misreporting
 - [x] T1 Safe shortcuts: Ctrl/Cmd+C copies, B only toggles the sidebar, search text persists (S)
@@ -24,6 +24,6 @@ Details, acceptance criteria and evidence: [plan.md](plan.md). Phases 1, 2 and 3
 - [ ] **Checkpoint 3:** repeat audit measurements; human review (measured in Chromium, results in plan.md; still to check: packaged macOS and Windows builds, a real touch screen, a screen reader)
 
 ## Phase 4: deeper work
-- [ ] T13 Keyboard file trees (L, after T11)
-- [ ] T14 Cancel long creation jobs (M)
-- [ ] **Final:** check in packaged macOS and Windows builds
+- [x] T13 Keyboard file trees (L, after T11)
+- [x] T14 Cancel long creation jobs (M)
+- [ ] **Final:** check in packaged macOS and Windows builds; human review (built and checked in Chromium, results in plan.md; still to check: real files, a real touch screen, a screen reader)

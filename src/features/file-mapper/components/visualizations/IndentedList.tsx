@@ -306,7 +306,7 @@ export function IndentedList({ data, config }: IndentedListProps) {
                         type="button"
                         onClick={() => hasChildren && toggleExpand(item.node.path)}
                         className={cn(
-                          "shrink-0 w-5 h-5 flex items-center justify-center rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors",
+                          "shrink-0 flex items-center justify-center rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors",
                           !hasChildren && "invisible"
                         )}
                         tabIndex={-1}
@@ -322,7 +322,7 @@ export function IndentedList({ data, config }: IndentedListProps) {
                         ) : null}
                       </button>
                     ) : (
-                      <span className="w-5 shrink-0" aria-hidden />
+                      <span className="w-6 pointer-coarse:w-11 shrink-0" aria-hidden />
                     )}
                     {isFolder ? (
                       <Folder className={cn("h-4 w-4 shrink-0", isExpanded ? "text-blue-500" : "text-blue-400")} />

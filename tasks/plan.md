@@ -1,7 +1,7 @@
 # Micro-interaction audit and improvement plan
 
 Scope: interactive states, transitions, loading feedback, form validation, touch and keyboard use.
-Status: **awaiting review. No application code has been changed.**
+Status: **all four phases are built and waiting for review.** Sections 1 to 3 describe the app before the work.
 Task checklist: [todo.md](todo.md)
 
 ## 1. Summary
@@ -206,6 +206,19 @@ Left as is: the SQL Wizard explorer gets very little height at 900x600. It did b
 
 **T14. Cancel long creation jobs** (E2) · M
 - Accept: cancel stops within one item and reports what was created.
+
+**Checkpoint 4**, in Chromium with a simulated file system:
+
+| Check | Result |
+|---|---|
+| 10,000 rows: rows in the page | 23 to 37 in Copy / Move and in the File Mapper tree and list |
+| 10,000 rows: one key press, median | 17 to 28 ms to move; 78 ms for Shift+Page Down in Copy / Move while selecting |
+| Active row after each move | always in view, and kept in the page when scrolled away |
+| Writes started after Cancel or Escape | 0 for folders, files and Map mode |
+| Report | for example "Cancelled. 21 of 500 folders created.", matching what was on disk |
+
+Left as is: the SQL Wizard explorer says it is a tree but works as a set of buttons, without arrow keys.
+Leaving a creation page while it runs does not cancel it, as before.
 
 ## 7. Risks
 
