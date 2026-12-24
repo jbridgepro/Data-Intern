@@ -2,17 +2,20 @@
  * File: src/components/ui/resizable-panel.tsx
  * 
  * Frontend: Resizable Panel component
- * Provides a wrapper for panels that enables resizing via drag handles
- * and minimize/maximize functionality
+ * Resizes by mouse, touch, pen and arrow keys, and supports minimizing
  */
 
-import { useState, useCallback, useRef, useEffect, ReactNode } from "react";
+import { useState, useCallback, useId, useRef, useEffect, ReactNode } from "react";
 import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 
 /** Direction of the resize handle */
 type ResizeDirection = "left" | "right" | "top" | "bottom";
+
+/** Pixels per arrow key press, and with Shift held */
+const KEY_STEP = 16;
+const KEY_STEP_LARGE = 64;
 
 /** Props for the ResizablePanel component */
 interface ResizablePanelProps {
@@ -26,7 +29,11 @@ interface ResizablePanelProps {
   maxSize: number;
   /** Whether the panel is currently minimized */
   isMinimized: boolean;
-  /** Callback when size changes during drag */
+  /** Size restored by double-clicking the handle */
+  defaultSize?: number;
+  /** Names the panel for the resize handle, e.g. "sidebar" */
+  label?: string;
+  /** Callback when size changes */
   onSizeChange: (newSize: number) => void;
   /** Callback when minimize state changes */
   onMinimizeChange: (minimized: boolean) => void;
@@ -57,6 +64,8 @@ export const ResizablePanel = ({
   size,
   minSize,
   maxSize,
+  defaultSize,
+  label = "panel",
   isMinimized,
   onSizeChange,
   onMinimizeChange,
@@ -72,77 +81,63 @@ export const ResizablePanel = ({
   // Track dragging state
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef<{ position: number; size: number } | null>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
+  const panelId = useId();
 
   // Determine if this is a horizontal (width) or vertical (height) resize
   const isHorizontal = direction === "left" || direction === "right";
 
-  /**
-   * Handle mouse down on the resize handle
-   */
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      
-      const startPosition = isHorizontal ? e.clientX : e.clientY;
-      dragStartRef.current = { position: startPosition, size };
-      setIsDragging(true);
-    },
-    [isHorizontal, size]
+  // Dragging or pressing an arrow away from the panel's fixed edge makes it larger
+  const growSign = direction === "right" || direction === "bottom" ? 1 : -1;
+
+  const resizeTo = useCallback(
+    (next: number) =>
+      onSizeChange(Math.round(Math.max(minSize, Math.min(maxSize, next)))),
+    [minSize, maxSize, onSizeChange],
   );
 
-  /**
-   * Handle mouse move during drag
-   */
+  // Pointer capture keeps the drag alive outside the handle, for mouse, touch and pen alike
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStartRef.current = { position: isHorizontal ? e.clientX : e.clientY, size };
+    setIsDragging(true);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    const start = dragStartRef.current;
+    if (!start) return;
+    const position = isHorizontal ? e.clientX : e.clientY;
+    resizeTo(start.size + (position - start.position) * growSign);
+  };
+
+  // Fires on release, on cancel, and if the browser takes the pointer away
+  const handleDragEnd = () => {
+    dragStartRef.current = null;
+    setIsDragging(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    const step = e.shiftKey ? KEY_STEP_LARGE : KEY_STEP;
+    const [less, more] = isHorizontal
+      ? ["ArrowLeft", "ArrowRight"]
+      : ["ArrowUp", "ArrowDown"];
+    if (e.key === more) resizeTo(size + step * growSign);
+    else if (e.key === less) resizeTo(size - step * growSign);
+    else if (e.key === "Home") resizeTo(minSize);
+    else if (e.key === "End") resizeTo(maxSize);
+    else return;
+    e.preventDefault();
+  };
+
   useEffect(() => {
     if (!isDragging) return;
-
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!dragStartRef.current) return;
-
-      const currentPosition = isHorizontal ? e.clientX : e.clientY;
-      const delta = currentPosition - dragStartRef.current.position;
-
-      // Calculate new size based on direction
-      // The direction indicates where the resize handle is positioned
-      let newSize: number;
-      if (direction === "right" || direction === "bottom") {
-        // For right/bottom handles: dragging right/down (positive delta) increases size
-        // Dragging left/up (negative delta) decreases size
-        newSize = dragStartRef.current.size + delta;
-      } else {
-        // For left/top handles: dragging left/up (negative delta) increases size
-        // Dragging right/down (positive delta) decreases size
-        // So we subtract delta to invert the relationship
-        newSize = dragStartRef.current.size - delta;
-      }
-
-      // Clamp to min/max bounds
-      newSize = Math.max(minSize, Math.min(maxSize, newSize));
-      onSizeChange(newSize);
-    };
-
-    const handleMouseUp = () => {
-      setIsDragging(false);
-      dragStartRef.current = null;
-    };
-
-    // Add event listeners to document for smooth dragging
-    document.addEventListener("mousemove", handleMouseMove);
-    document.addEventListener("mouseup", handleMouseUp);
-
-    // Add dragging cursor to body
     document.body.style.cursor = isHorizontal ? "col-resize" : "row-resize";
     document.body.style.userSelect = "none";
-
     return () => {
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
     };
-  }, [isDragging, isHorizontal, direction, minSize, maxSize, onSizeChange]);
+  }, [isDragging, isHorizontal]);
 
   /**
    * Toggle minimize state
@@ -175,25 +170,21 @@ export const ResizablePanel = ({
     }
   };
 
-  // Determine resize handle position classes
-  const getHandleClasses = () => {
-    const baseClasses = cn(
-      "absolute z-20 transition-colors",
-      "hover:bg-blue-500/50 active:bg-blue-500/70",
-      isDragging && "bg-blue-500/70"
-    );
+  // The grab area is 12px (24px for touch) around a 4px line. It sits mostly outside a
+  // scrollbar next to the edge, so both stay usable.
+  const handleClasses = {
+    left: "inset-y-0 -left-0.5 w-3 cursor-col-resize pointer-coarse:-left-3 pointer-coarse:w-6",
+    right: "inset-y-0 -right-2.5 w-3 cursor-col-resize pointer-coarse:-right-3 pointer-coarse:w-6",
+    top: "inset-x-0 -top-2 h-3 cursor-row-resize pointer-coarse:-top-3 pointer-coarse:h-6",
+    bottom: "inset-x-0 -bottom-2 h-3 cursor-row-resize pointer-coarse:-bottom-3 pointer-coarse:h-6",
+  }[direction];
 
-    switch (direction) {
-      case "left":
-        return cn(baseClasses, "left-0 top-0 bottom-0 w-1 cursor-col-resize");
-      case "right":
-        return cn(baseClasses, "right-0 top-0 bottom-0 w-1 cursor-col-resize");
-      case "top":
-        return cn(baseClasses, "top-0 left-0 right-0 h-1 cursor-row-resize");
-      case "bottom":
-        return cn(baseClasses, "bottom-0 left-0 right-0 h-1 cursor-row-resize");
-    }
-  };
+  const lineClasses = {
+    left: "inset-y-0 left-0.5 w-1 pointer-coarse:left-3",
+    right: "inset-y-0 right-2.5 w-1 pointer-coarse:right-3",
+    top: "inset-x-0 top-2 h-1 pointer-coarse:top-3",
+    bottom: "inset-x-0 bottom-2 h-1 pointer-coarse:bottom-3",
+  }[direction];
 
   // Determine panel style based on direction
   const getPanelStyle = (): React.CSSProperties => {
@@ -216,24 +207,15 @@ export const ResizablePanel = ({
 
   return (
     <div
-      ref={panelRef}
+      id={panelId}
       className={cn(
-        "relative flex flex-col",
+        "relative z-10 flex flex-col",
         isHorizontal ? "h-full" : "w-full",
         !renderChildrenWhenMinimized && "overflow-hidden",
         className
       )}
       style={getPanelStyle()}
     >
-      {/* Resize Handle */}
-      {!isMinimized && (
-        <div
-          className={getHandleClasses()}
-          onMouseDown={handleMouseDown}
-          title={`Drag to resize ${isHorizontal ? "width" : "height"}`}
-        />
-      )}
-
       {/* Optional Custom Header with Minimize Button */}
       {header && (
         <div className="shrink-0 flex items-center justify-between">
@@ -278,6 +260,35 @@ export const ResizablePanel = ({
       {(!isMinimized || renderChildrenWhenMinimized) && (
         <div className={cn("flex-1 min-h-0", !renderChildrenWhenMinimized && "overflow-hidden")}>
           {children}
+        </div>
+      )}
+
+      {/* Resize handle. Last, so it is reached after the panel's own controls and sits on top */}
+      {!isMinimized && (
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-label={`Resize ${label}`}
+          aria-orientation={isHorizontal ? "vertical" : "horizontal"}
+          aria-controls={panelId}
+          aria-valuenow={size}
+          aria-valuemin={minSize}
+          aria-valuemax={maxSize}
+          title="Drag or use arrow keys to resize. Double-click to reset."
+          className={cn("focus-inset group/handle absolute z-[60] touch-none", handleClasses)}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onLostPointerCapture={handleDragEnd}
+          onKeyDown={handleKeyDown}
+          onDoubleClick={() => defaultSize !== undefined && resizeTo(defaultSize)}
+        >
+          <span
+            className={cn(
+              "absolute transition-colors group-hover/handle:bg-ring/50",
+              isDragging && "bg-ring",
+              lineClasses,
+            )}
+          />
         </div>
       )}
     </div>

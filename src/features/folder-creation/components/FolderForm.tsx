@@ -284,7 +284,7 @@ export const FolderForm = ({
             <div className="p-4 border-t space-y-4">
               {/* Base Name & Count (Pattern mode only) */}
               {config.creationMode === "pattern" && (
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-4 @max-xs:grid-cols-1">
                   <div className="space-y-2">
                     <Label htmlFor="folder-base-name" className="text-xs">Base Name</Label>
                     <Input id="folder-base-name"
@@ -331,7 +331,7 @@ export const FolderForm = ({
               </div>
 
               {/* Custom Prefix & Suffix */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-4 @max-xs:grid-cols-1">
                 <div className="space-y-2">
                   <Label htmlFor="folder-custom-prefix" className="text-xs">Custom Prefix</Label>
                   <Input id="folder-custom-prefix"
@@ -410,7 +410,7 @@ export const FolderForm = ({
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="grid grid-cols-2 gap-4"
+                  className="grid grid-cols-2 gap-4 @max-xs:grid-cols-1"
                 >
                   <div className="space-y-1">
                     <Label htmlFor="folder-common-prefix" className="text-[10px]">Common Prefix</Label>
@@ -498,7 +498,7 @@ export const FolderForm = ({
                   />
                 </div>
                 {config.useNumbering && (
-                  <div className="grid grid-cols-2 gap-3 pl-2 border-l-2 ml-1">
+                  <div className="grid grid-cols-2 gap-3 @max-xs:grid-cols-1 pl-2 border-l-2 ml-1">
                     <div className="space-y-1">
                       <Label htmlFor="folder-start-from" className="text-[10px]">Start From</Label>
                       <Input id="folder-start-from"
@@ -582,7 +582,7 @@ export const FolderForm = ({
                   />
                 </div>
                 {config.useDate && (
-                  <div className="grid grid-cols-2 gap-3 pl-2 border-l-2 ml-1">
+                  <div className="grid grid-cols-2 gap-3 @max-xs:grid-cols-1 pl-2 border-l-2 ml-1">
                     <div className="space-y-1">
                       <Label htmlFor="folder-format" className="text-[10px]">Format</Label>
                       <Select
@@ -683,7 +683,7 @@ export const FolderForm = ({
                   />
                 </div>
                 {config.useRandomString && (
-                  <div className="grid grid-cols-2 gap-3 pl-2 border-l-2 ml-1">
+                  <div className="grid grid-cols-2 gap-3 @max-xs:grid-cols-1 pl-2 border-l-2 ml-1">
                     <div className="space-y-1">
                       <Label htmlFor="folder-length" className="text-[10px]">Length</Label>
                       <Input id="folder-length"

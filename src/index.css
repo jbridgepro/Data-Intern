@@ -3,6 +3,9 @@
 
 @variant dark (&:where(.dark, .dark *));
 
+/* No hover available: controls revealed on hover must simply be visible */
+@custom-variant hover-none (@media (hover: none));
+
 @layer components {
 
     /* Custom Scrollbar */

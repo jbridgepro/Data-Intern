@@ -535,7 +535,7 @@ export const FilePreCreationConfig = ({
       {/* Add File Section */}
       <div ref={addFormRef} className="border-t pt-4 space-y-3">
         <div className="text-sm font-medium">Add New File</div>
-        <div className="grid grid-cols-2 items-start gap-2">
+        <div className="grid grid-cols-2 items-start gap-2 @max-xs:grid-cols-1">
           <Field
             label="File Name"
             labelClassName="text-xs"

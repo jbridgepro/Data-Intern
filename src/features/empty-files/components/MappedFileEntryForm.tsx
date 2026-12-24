@@ -283,7 +283,7 @@ export function MappedFileEntryForm({
         <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Add New File
         </Label>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 @max-xs:grid-cols-1">
           <Field
             label="File Name"
             labelClassName="text-[10px]"

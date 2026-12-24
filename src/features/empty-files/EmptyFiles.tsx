@@ -769,7 +769,7 @@ export const EmptyFiles = () => {
   };
 
   return (
-    <div className="h-full flex flex-col bg-background text-foreground">
+    <div className="@container h-full flex flex-col bg-background text-foreground">
       <PageHeader
         icon={FilePlus}
         title="File Creation"
@@ -789,9 +789,11 @@ export const EmptyFiles = () => {
         }
       />
 
-      <div className="flex-1 flex overflow-hidden">
+      {/* Side by side when there is room. Below 48rem the panes stack in one scrolling
+          column and the action bar sticks to the bottom. */}
+      <div className="flex-1 min-h-0 flex overflow-hidden @max-3xl:flex-col @max-3xl:overflow-y-auto @max-3xl:scroll-pb-20">
         {/* ── Config Panel (Left) ── */}
-        <div className="w-[400px] border-r overflow-y-auto p-6 space-y-6 bg-card/30">
+        <div className="@container w-[25rem] shrink-0 border-r overflow-y-auto p-6 space-y-6 bg-card/30 @max-3xl:w-full @max-3xl:overflow-visible @max-3xl:border-r-0">
           {/* ── Section 1: Target Location ── */}
           <section className="space-y-3">
             <Label htmlFor="file-location" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -822,7 +824,7 @@ export const EmptyFiles = () => {
             <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Creation Mode
             </Label>
-            <div className="grid grid-cols-4 gap-1.5 p-1 bg-muted rounded-lg">
+            <div className="grid grid-cols-4 gap-1.5 p-1 @max-xs:grid-cols-2 bg-muted rounded-lg">
               {[
                 { value: "pattern", label: "Pattern", Icon: Type },
                 { value: "list", label: "List", Icon: List },
@@ -1014,7 +1016,7 @@ export const EmptyFiles = () => {
                       {/* Base Name & Count (Pattern mode only) */}
                       {config.creationMode !== "list" &&
                         config.creationMode !== "csv" && (
-                          <div className="grid grid-cols-2 gap-4">
+                          <div className="grid grid-cols-2 gap-4 @max-xs:grid-cols-1">
                             <div className="space-y-2">
                               <Label htmlFor="file-base-name" className="text-xs">Base Name</Label>
                               <Input id="file-base-name"
@@ -1068,7 +1070,7 @@ export const EmptyFiles = () => {
                       </div>
 
                       {/* Custom Prefix & Suffix */}
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-2 gap-4 @max-xs:grid-cols-1">
                         <div className="space-y-2">
                           <Label htmlFor="file-custom-prefix" className="text-xs">Custom Prefix</Label>
                           <Input id="file-custom-prefix"
@@ -1160,7 +1162,7 @@ export const EmptyFiles = () => {
                           />
                         </div>
                         {config.useNumbering && (
-                          <div className="grid grid-cols-2 gap-3 pl-2 border-l-2 ml-1">
+                          <div className="grid grid-cols-2 gap-3 @max-xs:grid-cols-1 pl-2 border-l-2 ml-1">
                             <div className="space-y-1">
                               <Label htmlFor="file-start-from" className="text-[10px]">Start From</Label>
                               <Input id="file-start-from"
@@ -1247,7 +1249,7 @@ export const EmptyFiles = () => {
                           />
                         </div>
                         {config.useDate && (
-                          <div className="grid grid-cols-2 gap-3 pl-2 border-l-2 ml-1">
+                          <div className="grid grid-cols-2 gap-3 @max-xs:grid-cols-1 pl-2 border-l-2 ml-1">
                             <div className="space-y-1">
                               <Label htmlFor="file-format" className="text-[10px]">Format</Label>
                               <Select
@@ -1386,7 +1388,7 @@ export const EmptyFiles = () => {
                           />
                         </div>
                         {config.useRandomString && (
-                          <div className="grid grid-cols-2 gap-3 pl-2 border-l-2 ml-1">
+                          <div className="grid grid-cols-2 gap-3 @max-xs:grid-cols-1 pl-2 border-l-2 ml-1">
                             <div className="space-y-1">
                               <Label htmlFor="file-length" className="text-[10px]">Length</Label>
                               <Input id="file-length"
@@ -1608,83 +1610,123 @@ export const EmptyFiles = () => {
         </div>
 
         {/* ── Preview Panel (Right) ── */}
-        <div className="flex-1 flex flex-col bg-slate-50/50 dark:bg-slate-900/50">
-          <div className="p-4 border-b space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col">
-                <span className="text-sm font-medium flex items-center gap-2">
-                  {config.creationMode === "map"
-                    ? `Creation Preview (${mappedFileEntries.length} files)`
-                    : `Live Preview (${previewFiles.length} files)`}
-                  {config.creationMode !== "map" &&
-                    destinationMode !== "manual" &&
-                    propagationTargetCount > 1 && (
-                      <span className="text-[10px] bg-blue-500/20 text-blue-700 dark:text-blue-400 px-1.5 py-0.5 rounded">
-                        × {propagationTargetCount} folders ={" "}
-                        {previewFiles.length * propagationTargetCount} total
-                      </span>
-                    )}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {config.creationMode === "map"
-                    ? "Review structure before creating"
-                    : destinationMode !== "manual" && propagationTargetCount > 1
-                      ? "Files will be created in all matching target folders"
-                      : "Click names to edit"}
-                </span>
-              </div>
+        <div className="flex-1 min-w-0 flex flex-col bg-slate-50/50 dark:bg-slate-900/50 @max-3xl:contents">
+          <div className="p-4 border-b space-y-3 @max-3xl:contents">
+            <div className="space-y-3 @max-3xl:sticky @max-3xl:bottom-0 @max-3xl:z-20 @max-3xl:order-3 @max-3xl:shrink-0 @max-3xl:border-t @max-3xl:bg-background @max-3xl:px-6 @max-3xl:py-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <div className="flex flex-col">
+                  <span className="text-sm font-medium flex items-center gap-2">
+                    {config.creationMode === "map"
+                      ? `Creation Preview (${mappedFileEntries.length} files)`
+                      : `Live Preview (${previewFiles.length} files)`}
+                    {config.creationMode !== "map" &&
+                      destinationMode !== "manual" &&
+                      propagationTargetCount > 1 && (
+                        <span className="text-[10px] bg-blue-500/20 text-blue-700 dark:text-blue-400 px-1.5 py-0.5 rounded">
+                          × {propagationTargetCount} folders ={" "}
+                          {previewFiles.length * propagationTargetCount} total
+                        </span>
+                      )}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {config.creationMode === "map"
+                      ? "Review structure before creating"
+                      : destinationMode !== "manual" && propagationTargetCount > 1
+                        ? "Files will be created in all matching target folders"
+                        : "Click names to edit"}
+                  </span>
+                </div>
 
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-2">
-                  <Label htmlFor="overwrite" className="text-xs cursor-pointer">
-                    Overwrite existing
-                  </Label>
-                  <Switch
-                    id="overwrite"
-                    checked={config.overwrite}
-                    onCheckedChange={(c: boolean) =>
-                      setConfig((prev) => ({ ...prev, overwrite: c }))
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="overwrite" className="text-xs cursor-pointer whitespace-nowrap">
+                      Overwrite existing
+                    </Label>
+                    <Switch
+                      id="overwrite"
+                      checked={config.overwrite}
+                      onCheckedChange={(c: boolean) =>
+                        setConfig((prev) => ({ ...prev, overwrite: c }))
+                      }
+                    />
+                  </div>
+
+                  <Button
+                    onClick={
+                      config.creationMode === "map"
+                        ? handleCreateMap
+                        : handleCreate
                     }
-                  />
+                    disabled={isGenerating}
+                  >
+                    {isGenerating ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Creating...
+                      </>
+                    ) : (
+                      <>
+                        <Play className="mr-2 h-4 w-4" />
+                        Generate Files
+                      </>
+                    )}
+                  </Button>
                 </div>
-
-                <Button
-                  onClick={
-                    config.creationMode === "map"
-                      ? handleCreateMap
-                      : handleCreate
-                  }
-                  disabled={isGenerating}
-                >
-                  {isGenerating ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Creating...
-                    </>
-                  ) : (
-                    <>
-                      <Play className="mr-2 h-4 w-4" />
-                      Generate Files
-                    </>
-                  )}
-                </Button>
               </div>
+
+              {/* Progress Bar */}
+              {isGenerating && (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>Progress</span>
+                    <span>{Math.round(generationProgress)}%</span>
+                  </div>
+                  <Progress value={generationProgress} className="h-2" />
+                </div>
+              )}
+
+              {/* Status / Error Messages (matching Folder Creation) */}
+              <AnimatePresence mode="wait">
+                {creationStatus === "error" && creationError && (
+                  <motion.div
+                    role="alert"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg flex items-start gap-2 text-red-600 dark:text-red-400 text-xs"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p>{creationError}</p>
+                      {creationProblems.length > 0 && (
+                        <ul className="max-h-32 list-disc overflow-y-auto pl-4">
+                          {creationProblems.map((problem) => (
+                            <li key={problem} className="break-words">
+                              {problem}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+                {creationStatus === "success" && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg flex items-center gap-2 text-green-600 dark:text-green-400 text-xs"
+                  >
+                    <CheckCircle className="h-4 w-4 shrink-0" />
+                    <div className="font-medium">Successfully created files!</div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
-
-            {/* Progress Bar */}
-            {isGenerating && (
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>Progress</span>
-                  <span>{Math.round(generationProgress)}%</span>
-                </div>
-                <Progress value={generationProgress} className="h-2" />
-              </div>
-            )}
 
             {/* Statistics Dashboard */}
             {config.creationMode !== "map" && stats.total > 0 && (
-              <Card className="bg-card/50">
+              <Card className="bg-card/50 @max-3xl:order-1 @max-3xl:mx-6 @max-3xl:shrink-0">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-xs font-semibold flex items-center gap-2">
                     <BarChart3 className="h-3 w-3" />
@@ -1728,48 +1770,10 @@ export const EmptyFiles = () => {
                 </CardContent>
               </Card>
             )}
-
-            {/* Status / Error Messages (matching Folder Creation) */}
-            <AnimatePresence mode="wait">
-              {creationStatus === "error" && creationError && (
-                <motion.div
-                  role="alert"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg flex items-start gap-2 text-red-600 dark:text-red-400 text-xs"
-                >
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p>{creationError}</p>
-                    {creationProblems.length > 0 && (
-                      <ul className="max-h-32 list-disc overflow-y-auto pl-4">
-                        {creationProblems.map((problem) => (
-                          <li key={problem} className="break-words">
-                            {problem}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </motion.div>
-              )}
-              {creationStatus === "success" && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg flex items-center gap-2 text-green-600 dark:text-green-400 text-xs"
-                >
-                  <CheckCircle className="h-4 w-4 shrink-0" />
-                  <div className="font-medium">Successfully created files!</div>
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
 
           {/* Preview Content */}
-          <div className="flex-1 p-4 overflow-hidden">
+          <div className="flex-1 min-h-0 p-4 overflow-hidden @max-3xl:order-2 @max-3xl:h-80 @max-3xl:flex-none @max-3xl:px-6">
             {config.creationMode === "map" ? (
               <PropagationPreview
                 rootPath={config.rootPath}

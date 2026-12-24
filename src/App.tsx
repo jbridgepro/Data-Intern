@@ -26,7 +26,10 @@ import { Settings } from "./features/settings/Settings";
 import { AgentSidebar } from "./features/agents/components/AgentSidebar";
 import { AgentFloatingButton } from "./features/agents/components/AgentFloatingButton";
 import { PanelConfiguration } from "./features/panel-configuration/components/PanelConfiguration";
-import { usePanelConfigurationContext } from "./features/panel-configuration/contexts/PanelConfigurationContext";
+import {
+  DEFAULT_PANEL_SIZES,
+  usePanelConfigurationContext,
+} from "./features/panel-configuration/contexts/PanelConfigurationContext";
 import { ChatPanel } from "./components/panels/ChatPanel";
 import { QuickToolsTabs } from "./features/quick-tools/components/QuickToolsTabs";
 
@@ -270,6 +273,16 @@ function App() {
           <AgentSelectionProvider>
             <ChatProvider>
               <div className="flex h-screen flex-col bg-background font-sans text-foreground overflow-hidden">
+                    <a
+                      href="#main-content"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        document.getElementById("main-content")?.focus();
+                      }}
+                      className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[100] focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+                    >
+                      Skip to content
+                    </a>
                     {/* Auto-update checker */}
                     <UpdateChecker />
                     <Toaster />
@@ -287,6 +300,8 @@ function App() {
                         {configuration.visibility.sidebar && (
                           <ResizablePanel
                             size={configuration.panelSizes.sidebar.size}
+                            defaultSize={DEFAULT_PANEL_SIZES.sidebar.size}
+                            label="sidebar"
                             minSize={configuration.panelSizes.sidebar.minSize}
                             maxSize={configuration.panelSizes.sidebar.maxSize}
                             isMinimized={
@@ -330,6 +345,8 @@ function App() {
                           shouldShowAgentSidebar && (
                             <ResizablePanel
                               size={configuration.panelSizes.agents.size}
+                              defaultSize={DEFAULT_PANEL_SIZES.agents.size}
+                              label="agents panel"
                               minSize={configuration.panelSizes.agents.minSize}
                               maxSize={configuration.panelSizes.agents.maxSize}
                               isMinimized={
@@ -360,7 +377,11 @@ function App() {
                           )}
 
                         {/* Main View Area */}
-                        <main className="flex-1 overflow-hidden relative flex flex-col min-h-0 h-full">
+                        <main
+                          id="main-content"
+                          tabIndex={-1}
+                          className="flex-1 min-w-0 overflow-hidden relative flex flex-col min-h-0 h-full outline-none"
+                        >
                           <MainLayout>
                             {/* Keep Terminal mounted so active PTY sessions persist across sidebar navigation */}
                             <div
@@ -380,6 +401,8 @@ function App() {
                         {configuration.visibility.chat && (
                           <ResizablePanel
                             size={configuration.panelSizes.chat.size}
+                            defaultSize={DEFAULT_PANEL_SIZES.chat.size}
+                            label="chat panel"
                             minSize={configuration.panelSizes.chat.minSize}
                             maxSize={configuration.panelSizes.chat.maxSize}
                             isMinimized={
@@ -412,6 +435,8 @@ function App() {
                           shouldShowAgentSidebar && (
                             <ResizablePanel
                               size={configuration.panelSizes.agents.size}
+                              defaultSize={DEFAULT_PANEL_SIZES.agents.size}
+                              label="agents panel"
                               minSize={configuration.panelSizes.agents.minSize}
                               maxSize={configuration.panelSizes.agents.maxSize}
                               isMinimized={
@@ -447,6 +472,8 @@ function App() {
                     {configuration.visibility.panel && (
                       <ResizablePanel
                         size={configuration.panelSizes.panel.size}
+                        defaultSize={DEFAULT_PANEL_SIZES.panel.size}
+                        label="bottom panel"
                         minSize={configuration.panelSizes.panel.minSize}
                         maxSize={configuration.panelSizes.panel.maxSize}
                         isMinimized={configuration.panelSizes.panel.isMinimized}
@@ -476,6 +503,8 @@ function App() {
                       shouldShowAgentSidebar && (
                         <ResizablePanel
                           size={configuration.panelSizes.agents.size}
+                          defaultSize={DEFAULT_PANEL_SIZES.agents.size}
+                          label="agents panel"
                           minSize={configuration.panelSizes.agents.minSize}
                           maxSize={configuration.panelSizes.agents.maxSize}
                           isMinimized={
