@@ -603,7 +603,7 @@ export const PromptOptimizer: React.FC = () => {
             }}
             aria-label="Prompt input"
             placeholder="Enter your prompt here, or use voice input..."
-            className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 text-sm leading-relaxed text-foreground focus:outline-none"
+            className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 text-sm leading-relaxed text-foreground"
             spellCheck={false}
           />
 
@@ -687,7 +687,7 @@ export const PromptOptimizer: React.FC = () => {
             onChange={(e) => setOutput(e.target.value)}
             aria-label="Optimized prompt output"
             placeholder="Your optimized prompt will appear here — you can edit it directly."
-            className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 font-sans text-sm leading-relaxed text-foreground focus:outline-none"
+            className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 font-sans text-sm leading-relaxed text-foreground"
           />
 
           {/* Best Practices — collapsible footer like other tools */}

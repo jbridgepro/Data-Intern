@@ -90,6 +90,7 @@ import {
 } from "@/lib/themePreferences";
 import { useSettingsState } from "./hooks/useSettingsState";
 import { UpdateCheckRow } from "./components/UpdateCheckRow";
+import { scrollBehavior } from "@/lib/utils";
 
 // ============================================================================
 // Type Definitions
@@ -399,7 +400,7 @@ export const Settings = ({
       const element = sectionRefs.current[initialSection];
       if (element) {
         setActiveSection(initialSection);
-        element.scrollIntoView({ behavior: "smooth", block: "start" });
+        element.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
       }
       onInitialSectionHandled();
     }, 100);

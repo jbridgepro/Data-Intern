@@ -229,7 +229,7 @@ export const FolderForm = ({
               setConfig({ ...config, folderList: e.target.value })
             }
             placeholder="Enter folder names, separated by newlines or commas..."
-            className="flex min-h-[200px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex min-h-[200px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
             disabled={isCreating}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === "ArrowUp") {
@@ -402,7 +402,7 @@ export const FolderForm = ({
                   }
                   placeholder="Docs, Images, Assets..."
                   disabled={isCreating}
-                  className="flex min-h-[80px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex min-h-[80px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
                 />
               </div>
 
@@ -454,7 +454,7 @@ export const FolderForm = ({
       {/* ── Section 6: Advanced Options (single collapsible with sub-sections) ── */}
       <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
         <div className="border rounded-lg overflow-hidden">
-          <CollapsibleTrigger className="w-full flex items-center justify-between p-3 hover:bg-muted/50 transition-colors">
+          <CollapsibleTrigger className="focus-inset w-full flex items-center justify-between p-3 hover:bg-muted/50 transition-colors">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-muted-foreground" />
               <span className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
@@ -821,7 +821,7 @@ export const FolderForm = ({
       {/* ── Section 8: Presets & Templates (collapsible bordered card) ── */}
       <Collapsible>
         <div className="border rounded-lg overflow-hidden">
-          <CollapsibleTrigger className="w-full flex items-center justify-between p-3 hover:bg-muted/50 transition-colors">
+          <CollapsibleTrigger className="focus-inset w-full flex items-center justify-between p-3 hover:bg-muted/50 transition-colors">
             <div className="flex items-center gap-2">
               <Save className="h-4 w-4 text-muted-foreground" />
               <span className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">

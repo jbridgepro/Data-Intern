@@ -343,7 +343,6 @@ export const AIProviderSetupWizard = ({
             className={cn(
               "relative w-full text-left p-4 rounded-xl border-2 transition-all duration-200",
               "hover:border-violet-400 hover:bg-violet-50/50 dark:hover:bg-violet-900/20",
-              "focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2",
               provider.recommended
                 ? "border-violet-300 dark:border-violet-700 bg-violet-50/30 dark:bg-violet-900/10"
                 : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/50",

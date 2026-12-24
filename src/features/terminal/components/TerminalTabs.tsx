@@ -334,7 +334,7 @@ export const TerminalTabs = () => {
                       if (e.key === "Escape") setRenamingTabId(null);
                     }}
                     aria-label="Rename terminal tab"
-                    className="w-28 bg-background text-foreground text-xs px-2 py-1 mx-1 my-0.5 rounded border border-ring focus:outline-none"
+                    className="w-28 bg-background text-foreground text-xs px-2 py-1 mx-1 my-0.5 rounded border border-ring"
                   />
                 ) : (
                   <button
@@ -360,7 +360,7 @@ export const TerminalTabs = () => {
                     }}
                     title="Double-click to rename tab"
                     className={cn(
-                      "flex items-center gap-2 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg min-w-0",
+                      "flex items-center gap-2 py-1.5 text-xs font-medium rounded-lg min-w-0",
                       isCloseable ? "pl-3 pr-1.5" : "px-3",
                     )}
                   >
@@ -375,7 +375,7 @@ export const TerminalTabs = () => {
                     aria-label={`Close ${tab.title}`}
                     onClick={() => closeTab(tab.id)}
                     className={cn(
-                      "mr-1.5 p-0.5 rounded transition-opacity shrink-0 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "mr-1.5 p-0.5 rounded transition-opacity shrink-0 focus-visible:opacity-100",
                       isSelected
                         ? "opacity-70 hover:opacity-100 hover:bg-primary/20"
                         : "opacity-0 group-hover:opacity-70 hover:opacity-100 hover:bg-muted",
@@ -394,7 +394,7 @@ export const TerminalTabs = () => {
           onClick={addTab}
           aria-label="New terminal tab"
           title="New terminal tab"
-          className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
+          className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors shrink-0"
         >
           <Plus className="h-4 w-4" />
         </button>

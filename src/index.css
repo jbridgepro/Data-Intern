@@ -30,11 +30,11 @@
 
     /* Accent preset swatch colors (used in Settings to avoid inline styles) */
     .accent-swatch-default { background-color: #0f172a; }
-    .accent-swatch-blue { background-color: #3b82f6; }
+    .accent-swatch-blue { background-color: #2563eb; }
     .accent-swatch-emerald { background-color: #10b981; }
     .accent-swatch-amber { background-color: #f59e0b; }
-    .accent-swatch-rose { background-color: #f43f5e; }
-    .accent-swatch-violet { background-color: #8b5cf6; }
+    .accent-swatch-rose { background-color: #e11d48; }
+    .accent-swatch-violet { background-color: #7c3aed; }
     .accent-swatch-cyan { background-color: #06b6d4; }
 }
 
@@ -62,6 +62,9 @@ body {
     --color-popover: var(--popover);
     --color-popover-foreground: var(--popover-foreground);
     --color-primary: var(--primary);
+    --color-primary-hover: var(--primary-hover);
+    /* text-primary needs more contrast than a fill, so it has its own value */
+    --text-color-primary: var(--primary-text);
     --color-primary-foreground: var(--primary-foreground);
     --color-secondary: var(--secondary);
     --color-secondary-foreground: var(--secondary-foreground);
@@ -70,6 +73,9 @@ body {
     --color-accent: var(--accent);
     --color-accent-foreground: var(--accent-foreground);
     --color-destructive: var(--destructive);
+    --color-destructive-hover: var(--destructive-hover);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --text-color-destructive: var(--destructive-text);
     --color-border: var(--border);
     --color-input: var(--input);
     --color-ring: var(--ring);
@@ -100,16 +106,23 @@ body {
     --popover-foreground: oklch(0.145 0 0);
     --primary: oklch(0.205 0 0);
     --primary-foreground: oklch(0.985 0 0);
+    /* Hover moves away from the text colour, so contrast never drops */
+    --primary-hover: color-mix(in oklab, var(--primary) 88%, var(--primary-hover-mix));
+    --primary-hover-mix: white;
+    --primary-text: var(--primary);
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
     --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
+    --muted-foreground: oklch(0.52 0 0);
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: #ffffff;
+    --destructive-hover: color-mix(in oklab, var(--destructive) 88%, black);
+    --destructive-text: #c10007;
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --ring: oklch(0.45 0 0);
     --chart-1: oklch(0.646 0.222 41.116);
     --chart-2: oklch(0.6 0.118 184.704);
     --chart-3: oklch(0.398 0.07 227.392);
@@ -122,7 +135,7 @@ body {
     --sidebar-accent: oklch(0.97 0 0);
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --sidebar-ring: var(--ring);
 }
 
 .dark {
@@ -141,9 +154,12 @@ body {
     --accent: oklch(0.269 0 0);
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
+    --destructive-foreground: #020617;
+    --destructive-hover: color-mix(in oklab, var(--destructive) 88%, white);
+    --destructive-text: var(--destructive);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --ring: oklch(0.78 0 0);
     --chart-1: oklch(0.488 0.243 264.376);
     --chart-2: oklch(0.696 0.17 162.48);
     --chart-3: oklch(0.769 0.188 70.08);
@@ -156,53 +172,109 @@ body {
     --sidebar-accent: oklch(0.269 0 0);
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --sidebar-ring: var(--ring);
 }
 
 html {
     font-size: calc(16px * var(--app-font-scale));
 }
 
+/* Each accent: a fill with a text colour of at least 4.5:1 on it, plus a darker (light mode)
+   or lighter (dark mode) tone for coloured text and focus rings on every surface. */
 :root.theme-accent-blue {
-    --primary: #3b82f6;
+    --primary: #2563eb;
+    --primary-foreground: #ffffff;
+    --primary-hover-mix: black;
+    --primary-text: #1d4ed8;
+    --ring: #1d4ed8;
+    --sidebar-primary: #2563eb;
+    --sidebar-primary-foreground: #ffffff;
+    --chart-1: #2563eb;
+}
+
+.dark.theme-accent-blue {
+    --primary-text: #60a5fa;
     --ring: #60a5fa;
-    --sidebar-primary: #3b82f6;
-    --chart-1: #3b82f6;
 }
 
 :root.theme-accent-emerald {
     --primary: #10b981;
-    --ring: #34d399;
+    --primary-foreground: #020617;
+    --primary-hover-mix: white;
+    --primary-text: #065f46;
+    --ring: #065f46;
     --sidebar-primary: #10b981;
+    --sidebar-primary-foreground: #020617;
     --chart-1: #10b981;
+}
+
+.dark.theme-accent-emerald {
+    --primary-text: #34d399;
+    --ring: #34d399;
 }
 
 :root.theme-accent-amber {
     --primary: #f59e0b;
-    --ring: #fbbf24;
+    --primary-foreground: #020617;
+    --primary-hover-mix: white;
+    --primary-text: #92400e;
+    --ring: #92400e;
     --sidebar-primary: #f59e0b;
+    --sidebar-primary-foreground: #020617;
     --chart-1: #f59e0b;
 }
 
+.dark.theme-accent-amber {
+    --primary-text: #fbbf24;
+    --ring: #fbbf24;
+}
+
 :root.theme-accent-rose {
-    --primary: #f43f5e;
+    --primary: #e11d48;
+    --primary-foreground: #ffffff;
+    --primary-hover-mix: black;
+    --primary-text: #be123c;
+    --ring: #be123c;
+    --sidebar-primary: #e11d48;
+    --sidebar-primary-foreground: #ffffff;
+    --chart-1: #e11d48;
+}
+
+.dark.theme-accent-rose {
+    --primary-text: #fb7185;
     --ring: #fb7185;
-    --sidebar-primary: #f43f5e;
-    --chart-1: #f43f5e;
 }
 
 :root.theme-accent-violet {
-    --primary: #8b5cf6;
+    --primary: #7c3aed;
+    --primary-foreground: #ffffff;
+    --primary-hover-mix: black;
+    --primary-text: #6d28d9;
+    --ring: #6d28d9;
+    --sidebar-primary: #7c3aed;
+    --sidebar-primary-foreground: #ffffff;
+    --chart-1: #7c3aed;
+}
+
+.dark.theme-accent-violet {
+    --primary-text: #a78bfa;
     --ring: #a78bfa;
-    --sidebar-primary: #8b5cf6;
-    --chart-1: #8b5cf6;
 }
 
 :root.theme-accent-cyan {
     --primary: #06b6d4;
-    --ring: #22d3ee;
+    --primary-foreground: #020617;
+    --primary-hover-mix: white;
+    --primary-text: #155e75;
+    --ring: #155e75;
     --sidebar-primary: #06b6d4;
+    --sidebar-primary-foreground: #020617;
     --chart-1: #06b6d4;
+}
+
+.dark.theme-accent-cyan {
+    --primary-text: #22d3ee;
+    --ring: #22d3ee;
 }
 
 :root.theme-surface-warm {
@@ -215,7 +287,7 @@ html {
     --secondary: #fbeee4;
     --secondary-foreground: #1f2937;
     --muted: #f7e8de;
-    --muted-foreground: #6b7280;
+    --muted-foreground: #616875;
     --border: #eeded1;
     --input: #eeded1;
     --sidebar: #fff6f0;
@@ -232,7 +304,7 @@ html {
     --secondary: #e8efff;
     --secondary-foreground: #0f172a;
     --muted: #edf2ff;
-    --muted-foreground: #64748b;
+    --muted-foreground: #5a6a80;
     --border: #d6e3ff;
     --input: #d6e3ff;
     --sidebar: #f1f6ff;
@@ -249,7 +321,7 @@ html {
     --secondary: #dde1e8;
     --secondary-foreground: #0f172a;
     --muted: #e3e6ed;
-    --muted-foreground: #5b667a;
+    --muted-foreground: #566175;
     --border: #cfd5df;
     --input: #cfd5df;
     --sidebar: #eef0f4;
@@ -346,9 +418,12 @@ html {
 :root.theme-custom-colors {
     --primary: var(--custom-accent);
     --primary-foreground: var(--custom-accent-foreground);
+    --primary-hover-mix: var(--custom-accent-hover-mix);
+    --primary-text: var(--custom-ring);
     --ring: var(--custom-ring);
-    --accent: color-mix(in oklab, var(--custom-accent) 16%, var(--custom-background));
-    --accent-foreground: var(--custom-accent-foreground);
+    --accent: var(--custom-accent-surface);
+    --destructive-text: var(--custom-destructive-text);
+    --accent-foreground: var(--custom-foreground);
     --background: var(--custom-background);
     --foreground: var(--custom-foreground);
     --card: var(--custom-card);
@@ -374,5 +449,53 @@ html {
     }
   body {
     @apply bg-background text-foreground;
+    }
+}
+
+/* One focus ring for every control, raw or shared. Unlayered so that `outline-none` in older
+   markup cannot remove it. Add `focus-inset` where a scroll container would clip it. */
+:where(a[href], button, input, select, textarea, summary, [role], [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea, select):focus-visible {
+    outline-offset: -1px;
+}
+
+.focus-inset:focus-visible {
+    outline-offset: -2px;
+}
+
+/* Focus is moved here by script and is not a control the user can act on */
+:where([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tabpanel"]):focus-visible,
+.xterm textarea:focus-visible {
+    outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0s !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        transition-delay: 0s !important;
+        scroll-behavior: auto !important;
+    }
+
+    /* Busy indicators still need to look alive: fade instead of moving */
+    .animate-spin,
+    .animate-pulse,
+    .animate-bounce,
+    .animate-ping {
+        animation: busy-fade 1.6s ease-in-out infinite !important;
+    }
+}
+
+@keyframes busy-fade {
+    50% {
+        opacity: 0.4;
     }
 }

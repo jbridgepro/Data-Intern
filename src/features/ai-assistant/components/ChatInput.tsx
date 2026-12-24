@@ -346,7 +346,6 @@ export const ChatInput = ({
             className={cn(
               "min-h-[28px] max-h-[200px] w-full resize-none border-0 bg-transparent p-0",
               "placeholder:text-slate-400 dark:placeholder:text-slate-500",
-              "focus-visible:ring-0 focus-visible:ring-offset-0",
               "text-base leading-relaxed text-slate-900 dark:text-slate-100",
               disabled && "opacity-50 cursor-not-allowed",
               isVoiceActive &&

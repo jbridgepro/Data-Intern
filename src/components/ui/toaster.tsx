@@ -72,7 +72,7 @@ const ToastCard = ({ item }: { item: ToastItem }) => {
             item.action?.onClick();
             dismiss(item.id);
           }}
-          className="h-7 shrink-0 rounded-md border px-2.5 text-sm font-medium hover:bg-accent focus-visible:outline-2 focus-visible:outline-current pointer-coarse:h-11"
+          className="h-7 shrink-0 rounded-md border px-2.5 text-sm font-medium hover:bg-accent pointer-coarse:h-11"
         >
           {item.action.label}
         </button>
@@ -81,7 +81,7 @@ const ToastCard = ({ item }: { item: ToastItem }) => {
         type="button"
         onClick={() => dismiss(item.id)}
         aria-label={`Dismiss: ${item.title}`}
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:outline-2 focus-visible:outline-current pointer-coarse:h-11 pointer-coarse:w-11"
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-accent pointer-coarse:h-11 pointer-coarse:w-11"
       >
         <X aria-hidden className="h-4 w-4" />
       </button>

@@ -178,7 +178,7 @@ function FileCard({
                   <input
                     type="text"
                     placeholder="+ Add tag..."
-                    className="text-[10px] h-5 px-1.5 py-0.5 border rounded bg-background focus:outline-none focus:ring-1 focus:ring-blue-500 w-20"
+                    className="text-[10px] h-5 px-1.5 py-0.5 border rounded bg-background w-20"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();

@@ -505,7 +505,7 @@ function StepCard({ index, step, earlier, params, folderTrigger, problem, last, 
       tabIndex={0}
       onKeyDown={onKeyDown}
       aria-label={`Step ${index + 1}: ${step.name}. Alt+Up or Alt+Down moves it, Delete removes it.`}
-      className={`rounded-lg border bg-card p-3 space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${problem ? 'border-destructive' : 'border-border'}`}
+      className={`rounded-lg border bg-card p-3 space-y-2 ${problem ? 'border-destructive' : 'border-border'}`}
     >
       <div className="flex items-center gap-2">
         <Badge variant="outline" aria-hidden>{index + 1}</Badge>
@@ -615,7 +615,7 @@ function ToolPicker({ onPick, onClose }: { onPick: (tool: string) => void; onClo
         <ul className="mt-2 flex-1 overflow-auto space-y-1" aria-label="Tools">
           {tools.map(t => (
             <li key={t.name}>
-              <button className="w-full rounded-md p-2 text-left hover:bg-accent focus:bg-accent focus:outline-none" onClick={() => onPick(t.name)}>
+              <button className="w-full rounded-md p-2 text-left hover:bg-accent focus:bg-accent" onClick={() => onPick(t.name)}>
                 <div className="font-mono text-sm">{t.name}</div>
                 <div className="text-xs text-muted-foreground line-clamp-2">{t.description}</div>
               </button>

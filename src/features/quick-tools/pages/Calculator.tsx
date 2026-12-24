@@ -327,7 +327,7 @@ const StandardCalculator = () => {
   }, [copyStatus]);
 
   const btnBase =
-    'h-12 rounded-xl text-lg font-medium transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400';
+    'h-12 rounded-xl text-lg font-medium transition-all active:scale-95';
   const numBtn =
     `${btnBase} bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700`;
   const opBtn =

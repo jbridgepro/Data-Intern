@@ -1034,7 +1034,7 @@ export const SqlFormatter: React.FC = () => {
                 value={rawInput}
                 onChange={(e) => setRawInput(e.target.value)}
                 placeholder="Paste or type SQL here..."
-                className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 font-mono text-sm leading-relaxed text-slate-800 dark:text-slate-200 focus:outline-none"
+                className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 font-mono text-sm leading-relaxed text-slate-800 dark:text-slate-200"
                 spellCheck={false}
               />
             </div>

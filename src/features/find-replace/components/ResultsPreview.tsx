@@ -303,7 +303,7 @@ export const ResultsPreview = ({
           tabIndex={0}
           onKeyDown={handleListKeyDown}
           aria-label="Search results"
-          className="flex-1 overflow-y-auto focus:outline-none"
+          className="flex-1 overflow-y-auto"
         >
           <div
             style={{

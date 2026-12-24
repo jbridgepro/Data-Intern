@@ -114,7 +114,7 @@ export function PresetDialog({
               {...control}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="min-h-[80px] w-full resize-none rounded-md border border-input bg-background p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="min-h-[80px] w-full resize-none rounded-md border border-input bg-background p-2.5 text-sm"
             />
           )}
         </Field>

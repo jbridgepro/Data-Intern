@@ -1036,7 +1036,7 @@ export const FileConverter: React.FC = () => {
                             setSelectedJobId(job.id);
                           }
                         }}
-                        className={cn("group relative flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", isSelected ? "bg-accent shadow-sm" : "hover:bg-accent/50")}
+                        className={cn("group relative flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer transition-all", isSelected ? "bg-accent shadow-sm" : "hover:bg-accent/50")}
                       >
                         <div className={cn("h-8 w-8 rounded-md flex items-center justify-center shrink-0", colors.badgeBg)}><FileTypeIcon type={job.type} className={cn("h-4 w-4", colors.text)} /></div>
                         <div className="flex-1 min-w-0">

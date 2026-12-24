@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { MotionConfig } from "framer-motion";
 import App from "./App";
 import "./index.css";
 
@@ -7,8 +8,10 @@ import { PanelConfigurationProvider } from "./features/panel-configuration/conte
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <PanelConfigurationProvider>
-      <App />
-    </PanelConfigurationProvider>
+    <MotionConfig reducedMotion="user">
+      <PanelConfigurationProvider>
+        <App />
+      </PanelConfigurationProvider>
+    </MotionConfig>
   </React.StrictMode>,
 );

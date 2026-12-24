@@ -16,6 +16,7 @@ import {
 import { getName, getVersion } from "@tauri-apps/api/app";
 import { toast } from "@/components/ui/use-toast";
 import packageJson from "../../../../package.json";
+import { scrollBehavior } from "@/lib/utils";
 
 // ============================================================================
 // Hook
@@ -465,7 +466,7 @@ export function useSettingsState(themeMode: "light" | "dark") {
         setActiveSection(sectionId);
         const element = sectionRefs.current[sectionId];
         if (element) {
-            element.scrollIntoView({ behavior: "smooth", block: "start" });
+            element.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
         }
     }, []);
 

@@ -502,7 +502,7 @@ export function AICurator() {
                           value={activePrompt}
                           onChange={(e) => handleUpdatePrompt(e.target.value)}
                           placeholder="Curation prompt template..."
-                          className="w-full text-xs p-2 rounded-md border border-input bg-background min-h-[90px] max-h-48 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring font-mono"
+                          className="w-full text-xs p-2 rounded-md border border-input bg-background min-h-[90px] max-h-48 font-mono"
                         />
                         <p className="text-[10px] text-muted-foreground">
                           Custom prompts are automatically saved and used for curation.
@@ -568,7 +568,7 @@ export function AICurator() {
                               value={newServicePrompt}
                               onChange={(e) => setNewServicePrompt(e.target.value)}
                               placeholder="Describe instructions for the AI on how to score and sort files..."
-                              className="w-full text-xs p-2 rounded-md border border-input bg-background min-h-[60px] max-h-32 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                              className="w-full text-xs p-2 rounded-md border border-input bg-background min-h-[60px] max-h-32"
                             />
                           </div>
 
@@ -929,7 +929,7 @@ export function AICurator() {
                                 const updatedTags = (settings.evaluationTags || []).filter(t => t !== tag);
                                 setSettings({ ...settings, evaluationTags: updatedTags });
                               }}
-                              className="text-muted-foreground hover:text-foreground focus:outline-none"
+                              className="text-muted-foreground hover:text-foreground"
                             >
                               <X className="h-3 w-3" />
                             </button>

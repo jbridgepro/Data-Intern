@@ -306,7 +306,7 @@ export const QuickToolsTabs = () => {
                   onClick={() => setActiveTabId(tab.id)}
                   onKeyDown={(e) => handleTabKeyDown(e, index)}
                   className={cn(
-                    "flex items-center gap-2 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg min-w-0",
+                    "focus-inset flex items-center gap-2 py-1.5 text-sm font-medium rounded-lg min-w-0",
                     isCloseable ? "pl-3 pr-1.5" : "px-3",
                   )}
                 >
@@ -320,7 +320,7 @@ export const QuickToolsTabs = () => {
                     aria-label={`Close ${tab.name}`}
                     onClick={() => closeTab(tab.id)}
                     className={cn(
-                      "mr-1.5 p-0.5 rounded transition-opacity shrink-0 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "mr-1.5 p-0.5 rounded transition-opacity shrink-0 focus-visible:opacity-100",
                       isSelected
                         ? "opacity-70 hover:opacity-100 hover:bg-primary/20"
                         : "opacity-0 group-hover:opacity-70 hover:opacity-100 hover:bg-muted",
@@ -342,7 +342,7 @@ export const QuickToolsTabs = () => {
             aria-expanded={launcherOpen}
             aria-haspopup="menu"
             onClick={() => setLauncherOpen((prev) => !prev)}
-            className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
             title="Open tool"
           >
             <Plus className="h-4 w-4" />

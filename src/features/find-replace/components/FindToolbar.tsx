@@ -345,7 +345,7 @@ export const FindToolbar = ({
             aria-invalid={Boolean(regexError)}
             className={cn(
               "pl-9 pr-[156px] bg-background font-mono text-sm",
-              regexError && "border-destructive focus-visible:ring-destructive",
+              regexError && "border-destructive",
             )}
             disabled={isSearching}
           />

@@ -303,7 +303,7 @@ export function QueryPanel({ connection, selectedDatabase }: QueryPanelProps) {
           placeholder="Write SQL query here... (⌘Enter / Ctrl+Enter to run)"
           aria-label="SQL query editor"
           spellCheck={false}
-          className="w-full h-40 p-3 font-mono text-xs bg-background text-foreground resize-y min-h-[110px] max-h-[320px] focus:outline-none"
+          className="w-full h-40 p-3 font-mono text-xs bg-background text-foreground resize-y min-h-[110px] max-h-[320px]"
         />
         <div className="flex items-center justify-between px-3 py-1 border-t border-border/60 bg-muted/20 text-[11px] text-muted-foreground">
           <span>

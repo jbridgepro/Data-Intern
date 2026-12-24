@@ -310,7 +310,7 @@ export function SQLExportWizard() {
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
+              className="focus-inset flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
               {...{ "aria-expanded": connectionOpen ? "true" : "false" }}
             >
               <div className="flex items-center gap-2">
@@ -359,7 +359,7 @@ export function SQLExportWizard() {
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
+              className="focus-inset flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
               {...{ "aria-expanded": activityOpen ? "true" : "false" }}
             >
               <div className="flex items-center gap-2">
@@ -534,7 +534,7 @@ export function SQLExportWizard() {
                   <CollapsibleTrigger asChild>
                     <button
                       type="button"
-                      className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
+                      className="focus-inset flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
                       {...{ "aria-expanded": previewOpen ? "true" : "false" }}
                     >
                       <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">

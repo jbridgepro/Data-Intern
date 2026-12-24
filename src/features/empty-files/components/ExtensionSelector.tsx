@@ -203,7 +203,7 @@ export const ExtensionSelector = ({
                     key={category}
                     onClick={() => setActiveCategory(category)}
                     className={cn(
-                      "w-full text-left px-3 py-2 text-[10px] font-medium transition-colors border-l-2 flex items-center justify-between group",
+                      "focus-inset w-full text-left px-3 py-2 text-[10px] font-medium transition-colors border-l-2 flex items-center justify-between group",
                       activeCategory === category
                         ? "bg-background border-primary text-foreground"
                         : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground"

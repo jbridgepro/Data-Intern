@@ -561,7 +561,7 @@ export const AudioTranscription: React.FC = () => {
                   onChange={(e) =>
                     updateOptions({ enableDiarization: e.target.checked })
                   }
-                  className="rounded border-slate-300 text-violet-600 focus:ring-violet-500"
+                  className="rounded border-slate-300 text-violet-600"
                   aria-label="Enable speaker diarization"
                 />
                 Speaker diarization

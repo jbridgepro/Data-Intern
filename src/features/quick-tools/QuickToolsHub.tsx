@@ -78,7 +78,7 @@ export const QuickToolsHub: React.FC<QuickToolsHubProps> = ({
           onClick={(e) =>
             onOpenTool?.(tool.id, tool.name, { forceNew: e.shiftKey })
           }
-          className="flex flex-1 flex-col items-start text-left p-5 pr-12 rounded-xl focus:outline-none w-full"
+          className="flex flex-1 flex-col items-start text-left p-5 pr-12 rounded-xl w-full"
           title={`Open ${tool.name} (Shift+Click for new tab)`}
         >
           <div className="mb-3.5 flex items-center gap-2.5 w-full">
@@ -121,7 +121,7 @@ export const QuickToolsHub: React.FC<QuickToolsHubProps> = ({
           type="button"
           onClick={() => toggleFavorite(favoriteId)}
           className={cn(
-            "absolute top-3.5 right-3.5 p-1.5 rounded-lg transition-all z-10 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "absolute top-3.5 right-3.5 p-1.5 rounded-lg transition-all z-10 focus-visible:opacity-100",
             isFavorited
               ? "text-amber-500 dark:text-amber-400 opacity-100 bg-amber-500/10"
               : "text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-amber-500 dark:hover:text-amber-400 hover:bg-muted",
@@ -184,7 +184,7 @@ export const QuickToolsHub: React.FC<QuickToolsHubProps> = ({
                   onClick={() => setSelectedCategory(category)}
                   aria-pressed={isSelected}
                   className={cn(
-                    "px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border",
                     isSelected
                       ? "bg-primary text-primary-foreground border-primary shadow-xs"
                       : "bg-card text-muted-foreground border-border hover:text-foreground hover:bg-muted/60",

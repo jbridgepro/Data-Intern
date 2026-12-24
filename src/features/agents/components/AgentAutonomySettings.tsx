@@ -26,7 +26,7 @@ const FREQUENCIES: Array<{ value: FrequencyOption; label: string }> = [
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 const selectClass =
-  "h-7 w-full rounded-md border border-input bg-background px-2 text-[11px] focus:outline-none focus:ring-1 focus:ring-ring";
+  "h-7 w-full rounded-md border border-input bg-background px-2 text-[11px]";
 
 interface Props {
   agent: AgentConfig;
