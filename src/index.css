@@ -490,6 +490,15 @@ html {
     outline-offset: -1px;
 }
 
+/* A tree keeps focus on its container; the ring goes on the active row. */
+:where([role="tree"][aria-activedescendant]):focus-visible {
+    outline: none;
+}
+[role="tree"]:focus-visible [data-active] {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}
+
 /* Small controls such as switches and checkboxes keep their look; an invisible layer around
    them takes the click. Needs a positioned element. */
 @utility hit-area {

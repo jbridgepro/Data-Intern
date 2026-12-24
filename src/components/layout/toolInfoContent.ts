@@ -50,6 +50,7 @@ export const fileCopyInfo: ToolInfoContentType = {
     "Copy or move files and folders from one place to another. You can select by extension, filter by name, and choose what to do when a file with the same name already exists.",
   steps: [
     "Select the source folder in the tree and pick the files or folders you want.",
+    "With the keyboard: arrow keys move and open folders, Space selects, Shift+arrows select a range, Ctrl/Cmd+A selects everything shown.",
     "Choose a destination folder (recent and favorite paths are available).",
     "Optionally turn on “Preserve structure” to keep subfolders as they are.",
     "Set how to handle conflicts: overwrite, skip, or rename.",
@@ -70,6 +71,7 @@ export const fileMapperInfo: ToolInfoContentType = {
     "Enter or browse to the folder you want to map.",
     "Click “Generate” to scan the folder and build the map.",
     "Switch between views (e.g. tree, list, chart) using the style options.",
+    "In the tree and list, arrow keys move and open folders, Enter shows a file in its folder, and Shift+F10 or the “more” button lists the actions for a row.",
     "Use filters to include or exclude certain file types or names.",
     "Export the result as an image or file if you need to share or print it.",
   ],

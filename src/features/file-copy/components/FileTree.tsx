@@ -27,6 +27,7 @@ import { FileEntry } from "../hooks/useFileSystem";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { VirtualNode } from "../hooks/useVirtualFileTree";
+import { useTreeKeyboard } from "@/hooks/useTreeKeyboard";
 
 interface FileTreeProps {
   rootPath: string;
@@ -38,8 +39,7 @@ interface FileTreeProps {
   filterMode?: "include" | "exclude";
   searchTerm?: string;
   excludeTemp?: boolean;
-  lastClickedIndex?: number;
-  onItemClick?: (index: number, entry: FileEntry, shiftKey: boolean) => void;
+  onSelectRange: (anchor: number, to: number, previous: number | null) => void;
   // Controlled props
   rows: VirtualNode[];
   toggleExpand: (entry: FileEntry) => void;
@@ -51,44 +51,23 @@ interface FileTreeProps {
 const VirtualizedFileRow = ({
   node,
   style,
+  rowProps,
+  isSelected,
   onToggleExpand,
-  selectedPaths,
-  onSelectionChange,
-  onFolderSelectionToggle,
-  onItemClick,
+  onToggleSelect,
+  onRowClick,
   searchTerm,
 }: {
   node: VirtualNode;
   style: React.CSSProperties;
-  onToggleExpand: (entry: FileEntry) => void;
-  selectedPaths: Set<string>;
-  onSelectionChange: (entry: FileEntry, isSelected: boolean) => void;
-  onFolderSelectionToggle?: (folder: FileEntry) => Promise<void>;
-  onItemClick?: (index: number, entry: FileEntry, shiftKey: boolean) => void;
+  rowProps: React.HTMLAttributes<HTMLDivElement>;
+  isSelected: boolean;
+  onToggleExpand: () => void;
+  onToggleSelect: () => void;
+  onRowClick: (e: React.MouseEvent) => void;
   searchTerm?: string;
 }) => {
-  const { entry, level, expanded, loading, index } = node;
-  const isSelected = selectedPaths.has(entry.path);
-
-  const handleCheckboxChange = async (checked: boolean | "indeterminate") => {
-    if (entry.isDirectory && onFolderSelectionToggle) {
-      await onFolderSelectionToggle(entry);
-    } else if (!entry.isDirectory) {
-      onSelectionChange(entry, checked as boolean);
-    }
-  };
-
-  const handleRowClick = (e: React.MouseEvent) => {
-    if (entry.isDirectory) {
-      onToggleExpand(entry);
-    } else {
-      if (index !== undefined && onItemClick) {
-        onItemClick(index, entry, e.shiftKey);
-      } else {
-        onSelectionChange(entry, !isSelected);
-      }
-    }
-  };
+  const { entry, level, expanded, loading } = node;
 
   const getIcon = () => {
     if (entry.isDirectory)
@@ -113,6 +92,9 @@ const VirtualizedFileRow = ({
 
   return (
     <div
+      {...rowProps}
+      aria-selected={isSelected}
+      aria-busy={loading || undefined}
       style={{
         ...style,
         paddingLeft: `${Math.max(8, level * 20 + 8)}px`,
@@ -122,18 +104,18 @@ const VirtualizedFileRow = ({
         isSelected &&
           "bg-blue-50 dark:bg-blue-900/20 border-l-2 border-blue-500 dark:border-blue-400"
       )}
-      onClick={handleRowClick}
+      onClick={onRowClick}
     >
       <div className="flex items-center w-full gap-2">
         {entry.isDirectory ? (
           <button
             onClick={(e) => {
               e.stopPropagation();
-              onToggleExpand(entry);
+              onToggleExpand();
             }}
+            tabIndex={-1}
+            aria-hidden
             className="inline-flex items-center justify-center p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded shrink-0 transition-colors mr-0.5"
-            aria-label={entry.name}
-            aria-expanded={expanded}
           >
             {loading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -148,9 +130,11 @@ const VirtualizedFileRow = ({
         )}
 
         <Checkbox
+          tabIndex={-1}
+          aria-hidden
           aria-label={`Select ${entry.name}`}
           checked={isSelected}
-          onCheckedChange={handleCheckboxChange}
+          onCheckedChange={onToggleSelect}
           onClick={(e) => e.stopPropagation()}
           className="shrink-0"
         />
@@ -203,8 +187,7 @@ export const FileTree = ({
   onSelectionChange,
   onFolderSelectionToggle,
   searchTerm,
-  lastClickedIndex,
-  onItemClick,
+  onSelectRange,
   rows,
   toggleExpand,
   rootLoading,
@@ -219,7 +202,41 @@ export const FileTree = ({
     getScrollElement: () => parentRef.current,
     estimateSize: () => rowHeight(36),
     overscan: 10,
+    rangeExtractor: (range) => tree.rangeExtractor(range),
   });
+
+  const toggleSelect = (index: number) => {
+    const { entry } = rows[index];
+    if (entry.isDirectory) onFolderSelectionToggle?.(entry);
+    else onSelectionChange(entry, !selectedPaths.has(entry.path));
+  };
+
+  const tree = useTreeKeyboard({
+    label: "Source files",
+    rows,
+    getRow: (node: VirtualNode) => ({
+      key: node.entry.path,
+      label: node.entry.name,
+      level: node.level,
+      expandable: node.entry.isDirectory,
+      expanded: node.expanded,
+      // A search holds loaded folders open
+      alwaysOpen: Boolean(searchTerm?.trim()),
+    }),
+    rowHeight: rowHeight(36),
+    scrollToIndex: (index) => rowVirtualizer.scrollToIndex(index),
+    onToggleExpand: (index) => toggleExpand(rows[index].entry),
+    onOpen: (index) => tree.toggleSelect(index),
+    onToggleSelect: toggleSelect,
+    onSelectRange,
+  });
+
+  const handleRowClick = (e: React.MouseEvent, index: number) => {
+    if (e.shiftKey) tree.selectRange(index);
+    else if (rows[index].entry.isDirectory) toggleExpand(rows[index].entry);
+    else tree.toggleSelect(index);
+    tree.activate(index);
+  };
 
   if (rootLoading) {
     return (
@@ -286,9 +303,11 @@ export const FileTree = ({
   return (
     <div
       ref={parentRef}
+      {...tree.treeProps}
       className="h-full overflow-auto px-2 relative"
     >
       <div
+        role="presentation"
         style={{
           height: `${rowVirtualizer.getTotalSize()}px`,
           width: "100%",
@@ -309,11 +328,17 @@ export const FileTree = ({
                 height: `${virtualRow.size}px`,
                 transform: `translateY(${virtualRow.start}px)`,
               }}
-              onToggleExpand={toggleExpand}
-              selectedPaths={selectedPaths}
-              onSelectionChange={onSelectionChange}
-              onFolderSelectionToggle={onFolderSelectionToggle}
-              onItemClick={onItemClick}
+              rowProps={tree.rowProps(virtualRow.index)}
+              isSelected={selectedPaths.has(node.entry.path)}
+              onToggleExpand={() => {
+                toggleExpand(node.entry);
+                tree.activate(virtualRow.index);
+              }}
+              onToggleSelect={() => {
+                tree.toggleSelect(virtualRow.index);
+                tree.activate(virtualRow.index);
+              }}
+              onRowClick={(e) => handleRowClick(e, virtualRow.index)}
               searchTerm={searchTerm}
             />
           );

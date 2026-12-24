@@ -11,6 +11,7 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
+  Pencil,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { terminalInfo } from "@/components/layout/toolInfoContent";
@@ -155,6 +156,15 @@ export const TerminalTabs = () => {
     },
     [activeTabId],
   );
+
+  const startRename = (tab: TerminalTab) => {
+    setRenameValue(tab.title);
+    setRenamingTabId(tab.id);
+  };
+
+  /** After Enter or Escape, the keyboard goes back to the tab. */
+  const focusTab = (tabId: string) =>
+    requestAnimationFrame(() => document.getElementById(`terminal-tab-${tabId}`)?.focus());
 
   const commitRename = (tabId: string) => {
     const trimmed = renameValue.trim();
@@ -326,12 +336,15 @@ export const TerminalTabs = () => {
                 {isRenaming ? (
                   <input
                     autoFocus
+                    onFocus={(e) => e.target.select()}
                     value={renameValue}
                     onChange={(e) => setRenameValue(e.target.value)}
                     onBlur={() => commitRename(tab.id)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") commitRename(tab.id);
-                      if (e.key === "Escape") setRenamingTabId(null);
+                      else if (e.key === "Escape") setRenamingTabId(null);
+                      else return;
+                      focusTab(tab.id);
                     }}
                     aria-label="Rename terminal tab"
                     className="w-28 bg-background text-foreground text-xs px-2 py-1 mx-1 my-0.5 rounded border border-ring"
@@ -339,33 +352,44 @@ export const TerminalTabs = () => {
                 ) : (
                   <button
                     type="button"
+                    id={`terminal-tab-${tab.id}`}
                     role="tab"
                     aria-selected={isSelected}
                     tabIndex={isSelected ? 0 : -1}
                     onClick={() => setActiveTabId(tab.id)}
-                    onDoubleClick={() => {
-                      setRenamingTabId(tab.id);
-                      setRenameValue(tab.title);
-                    }}
+                    onDoubleClick={() => startRename(tab)}
                     onKeyDown={(e) => {
+                      // Opening a session puts the keyboard in its shell, so arrows only move
+                      // between tabs. Enter or Space opens one.
                       if (e.key === "ArrowRight") {
-                        e.preventDefault();
-                        setActiveTabId(tabs[(index + 1) % tabs.length].id);
+                        focusTab(tabs[(index + 1) % tabs.length].id);
                       } else if (e.key === "ArrowLeft") {
-                        e.preventDefault();
-                        setActiveTabId(
-                          tabs[(index - 1 + tabs.length) % tabs.length].id,
-                        );
-                      }
+                        focusTab(tabs[(index - 1 + tabs.length) % tabs.length].id);
+                      } else if (e.key === "F2") {
+                        startRename(tab);
+                      } else return;
+                      e.preventDefault();
                     }}
-                    title="Double-click to rename tab"
+                    title="Double-click or press F2 to rename"
                     className={cn(
                       "flex items-center gap-2 py-1.5 text-xs font-medium rounded-lg min-w-0",
-                      isCloseable ? "pl-3 pr-1.5" : "px-3",
+                      isSelected || isCloseable ? "pl-3 pr-1.5" : "px-3",
                     )}
                   >
                     <TerminalIcon className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">{tab.title}</span>
+                  </button>
+                )}
+
+                {isSelected && !isRenaming && (
+                  <button
+                    type="button"
+                    aria-label={`Rename ${tab.title}`}
+                    title="Rename (F2)"
+                    onClick={() => startRename(tab)}
+                    className="inline-flex items-center justify-center mr-1 p-0.5 rounded shrink-0 opacity-70 hover:opacity-100 hover:bg-primary/20 focus-visible:opacity-100"
+                  >
+                    <Pencil className="h-3 w-3" />
                   </button>
                 )}
 

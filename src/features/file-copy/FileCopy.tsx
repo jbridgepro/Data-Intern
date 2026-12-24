@@ -29,7 +29,6 @@ import { join, dirname } from "@tauri-apps/api/path";
 import { exists, mkdir, remove } from "@tauri-apps/plugin-fs";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { toggleFolderSelection, selectRange } from "./utils/selectionUtils";
-import { isFileVisible } from "./utils/filterUtils";
 import { useVirtualFileTree } from "./hooks/useVirtualFileTree";
 import { ConflictDialog } from "./components/ConflictDialog";
 import type {
@@ -81,8 +80,6 @@ export const FileCopy = () => {
   const [result, setResult] = useState<OperationResult | null>(null);
   const [treeKey, setTreeKey] = useState(0); // For forcing refresh
   const cancelRef = useRef(false);
-  const [lastClickedIndex, setLastClickedIndex] = useState<number>(-1);
-  const [allVisibleEntries, setAllVisibleEntries] = useState<FileEntry[]>([]);
 
   // Conflict resolution
   const [savedResolution, setConflictResolution, resetConflictResolution] =
@@ -201,6 +198,17 @@ export const FileCopy = () => {
     }
   }, [treeKey]);
 
+  // Select All: selects every item currently displayed in the tree (rows).
+  // Uses the visible rows from useVirtualFileTree so selection matches what the user sees.
+  const handleSelectAll = useCallback(() => {
+    if (!currentPath || rows.length === 0) return;
+    const newSelection = new Map<string, FileEntry>();
+    for (const row of rows) {
+      newSelection.set(row.entry.path, row.entry);
+    }
+    setSelectedFiles(newSelection);
+  }, [currentPath, rows]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -233,7 +241,7 @@ export const FileCopy = () => {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isProcessing]); // Added dependencies to ensure correctness
+  }, [isProcessing, handleSelectAll]);
 
   const handleSelectionChange = useCallback(
     (entry: FileEntry, isSelected: boolean) => {
@@ -249,17 +257,6 @@ export const FileCopy = () => {
     },
     [],
   );
-
-  // Select All: selects every item currently displayed in the tree (rows).
-  // Uses the visible rows from useVirtualFileTree so selection matches what the user sees.
-  const handleSelectAll = useCallback(() => {
-    if (!currentPath || rows.length === 0) return;
-    const newSelection = new Map<string, FileEntry>();
-    for (const row of rows) {
-      newSelection.set(row.entry.path, row.entry);
-    }
-    setSelectedFiles(newSelection);
-  }, [currentPath, rows]);
 
   // Invert: selects all visible items that are unselected, deselects the rest.
   // Uses rows (same as Select All) so behavior matches what the user sees.
@@ -303,67 +300,23 @@ export const FileCopy = () => {
     ],
   );
 
-  const handleItemClick = useCallback(
-    (index: number, entry: FileEntry, shiftKey: boolean) => {
-      if (shiftKey && lastClickedIndex >= 0 && allVisibleEntries.length > 0) {
-        // Range selection
-        const newSelection = selectRange(
-          allVisibleEntries,
-          lastClickedIndex,
-          index,
-          selectedFiles,
-        );
-        setSelectedFiles(newSelection);
-      } else {
-        // Single selection
-        setSelectedFiles((prev) => {
-          const next = new Map(prev);
-          if (selectedFiles.has(entry.path)) {
-            next.delete(entry.path);
-          } else {
-            next.set(entry.path, entry);
+  // Shift+click or Shift+arrow: selects the files from one visible row to another
+  const handleSelectRange = useCallback(
+    (anchor: number, to: number, previous: number | null) => {
+      const entries = rows.map((row) => row.entry);
+      setSelectedFiles((prev) => {
+        const next = new Map(prev);
+        if (previous !== null) {
+          const [min, max] = [Math.min(anchor, previous), Math.max(anchor, previous)];
+          for (const entry of entries.slice(min, max + 1)) {
+            if (!entry.isDirectory) next.delete(entry.path);
           }
-          return next;
-        });
-      }
-      setLastClickedIndex(index);
+        }
+        return selectRange(entries, anchor, to, next);
+      });
     },
-    [lastClickedIndex, allVisibleEntries, selectedFiles],
+    [rows],
   );
-
-  // Track visible entries for shift-click range selection
-  useEffect(() => {
-    const updateVisibleEntries = async () => {
-      if (!currentPath) {
-        setAllVisibleEntries([]);
-        return;
-      }
-
-      try {
-        const allFiles = await getDirectoryContents(currentPath);
-        const visible = allFiles.filter((entry) =>
-          isFileVisible(entry, {
-            searchTerm,
-            filterExtensions: activeFilters,
-            filterMode,
-            excludeTemp,
-          }),
-        );
-        setAllVisibleEntries(visible);
-      } catch (error) {
-        console.error("Failed to update visible entries:", error);
-      }
-    };
-
-    updateVisibleEntries();
-  }, [
-    currentPath,
-    getDirectoryContents,
-    searchTerm,
-    activeFilters,
-    filterMode,
-    excludeTemp,
-  ]);
 
   const handleCancelOperation = () => {
     // The running loop stops before the next item and reports what was done
@@ -851,8 +804,7 @@ export const FileCopy = () => {
                 filterMode={filterMode}
                 searchTerm={searchTerm}
                 excludeTemp={excludeTemp}
-                lastClickedIndex={lastClickedIndex}
-                onItemClick={handleItemClick}
+                onSelectRange={handleSelectRange}
                 rows={rows}
                 toggleExpand={toggleExpand}
                 rootLoading={rootLoading}
