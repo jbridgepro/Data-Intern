@@ -351,7 +351,7 @@ export const DuplicateFinder: React.FC = () => {
             <AlertCircle className="h-4 w-4 shrink-0" />
             {error}
           </span>
-          <button type="button" onClick={() => setError(null)} aria-label="Dismiss error">
+          <button type="button" onClick={() => setError(null)} aria-label="Dismiss error" className="inline-flex items-center justify-center">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -367,6 +367,7 @@ export const DuplicateFinder: React.FC = () => {
             type="button"
             onClick={() => setStatusMessage(null)}
             aria-label="Dismiss message"
+            className="inline-flex items-center justify-center"
           >
             <X className="h-3.5 w-3.5" />
           </button>

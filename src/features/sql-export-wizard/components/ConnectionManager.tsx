@@ -181,11 +181,11 @@ export function ConnectionManager({
             variant="outline"
             size="sm"
             onClick={handleTestConnection}
-            disabled={!activeConnection || testing}
+            loading={testing} disabled={!activeConnection}
             className="h-8"
           >
             <TestTube className="h-3 w-3 mr-1" />
-            {testing ? "Testing..." : "Test Connection"}
+            Test Connection
           </Button>
         </div>
       </div>

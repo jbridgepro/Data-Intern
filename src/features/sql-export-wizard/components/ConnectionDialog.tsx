@@ -200,9 +200,9 @@ export function ConnectionDialog({
             type="button"
             variant="outline"
             onClick={handleTest}
-            disabled={testing}
+            loading={testing}
           >
-            {testing ? "Testing..." : "Test Connection"}
+            Test Connection
           </Button>
           <Button
             type="button"

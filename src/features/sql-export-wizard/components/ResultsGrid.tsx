@@ -192,7 +192,7 @@ export const ResultsGrid = ({
                 type="button"
                 onClick={() => setFilterText("")}
                 aria-label="Clear filter"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="inline-flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -291,7 +291,7 @@ export const ResultsGrid = ({
                             {formatted}
                           </span>
                         )}
-                        <span className="opacity-0 group-hover:opacity-70 shrink-0">
+                        <span className="opacity-0 group-hover:opacity-70 group-focus-within:opacity-100 hover-none:opacity-100 shrink-0">
                           {copiedCell === cellKey ? (
                             <Check className="h-3 w-3 text-emerald-500" />
                           ) : (

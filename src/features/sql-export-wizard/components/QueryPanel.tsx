@@ -216,11 +216,11 @@ export function QueryPanel({ connection, selectedDatabase }: QueryPanelProps) {
             type="button"
             size="sm"
             onClick={handleRunClick}
-            disabled={!connection || isRunning}
+            loading={isRunning} disabled={!connection}
             className="h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
           >
             <Play className="h-3.5 w-3.5" />
-            {isRunning ? "Running..." : "Run Query"}
+            Run Query
           </Button>
 
           <Button
@@ -338,7 +338,7 @@ export function QueryPanel({ connection, selectedDatabase }: QueryPanelProps) {
             type="button"
             onClick={() => setError(null)}
             aria-label="Dismiss query error"
-            className="p-0.5 rounded hover:bg-destructive/15"
+            className="inline-flex items-center justify-center p-0.5 rounded hover:bg-destructive/15"
           >
             <X className="h-3.5 w-3.5" />
           </button>

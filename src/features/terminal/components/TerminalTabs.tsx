@@ -375,10 +375,10 @@ export const TerminalTabs = () => {
                     aria-label={`Close ${tab.title}`}
                     onClick={() => closeTab(tab.id)}
                     className={cn(
-                      "mr-1.5 p-0.5 rounded transition-opacity shrink-0 focus-visible:opacity-100",
+                      "inline-flex items-center justify-center mr-1.5 p-0.5 rounded transition-opacity shrink-0 focus-visible:opacity-100",
                       isSelected
                         ? "opacity-70 hover:opacity-100 hover:bg-primary/20"
-                        : "opacity-0 group-hover:opacity-70 hover:opacity-100 hover:bg-muted",
+                        : "opacity-0 group-hover:opacity-70 group-focus-within:opacity-100 hover-none:opacity-100 hover:opacity-100 hover:bg-muted",
                     )}
                   >
                     <X className="h-3.5 w-3.5" />
@@ -394,7 +394,7 @@ export const TerminalTabs = () => {
           onClick={addTab}
           aria-label="New terminal tab"
           title="New terminal tab"
-          className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors shrink-0"
+          className="inline-flex items-center justify-center p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors shrink-0"
         >
           <Plus className="h-4 w-4" />
         </button>

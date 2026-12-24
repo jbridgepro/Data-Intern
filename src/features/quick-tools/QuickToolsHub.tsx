@@ -71,7 +71,7 @@ export const QuickToolsHub: React.FC<QuickToolsHubProps> = ({
     return (
       <div
         key={tool.id}
-        className="group relative flex flex-col rounded-xl border border-border bg-card text-card-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-within:ring-2 focus-within:ring-ring"
+        className="group relative flex flex-col rounded-xl border border-border bg-card text-card-foreground shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-within:ring-2 focus-within:ring-ring"
       >
         <button
           type="button"
@@ -110,7 +110,7 @@ export const QuickToolsHub: React.FC<QuickToolsHubProps> = ({
             {tool.description}
           </p>
 
-          <div className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-primary opacity-80 transition-all group-hover:opacity-100 group-hover:translate-x-0.5">
+          <div className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-primary opacity-80 transition group-hover:opacity-100 group-hover:translate-x-0.5">
             <span>{isOpen ? "Switch to tab" : "Open tool"}</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </div>
@@ -121,10 +121,10 @@ export const QuickToolsHub: React.FC<QuickToolsHubProps> = ({
           type="button"
           onClick={() => toggleFavorite(favoriteId)}
           className={cn(
-            "absolute top-3.5 right-3.5 p-1.5 rounded-lg transition-all z-10 focus-visible:opacity-100",
+            "inline-flex items-center justify-center absolute top-3.5 right-3.5 p-1.5 rounded-lg transition z-10 focus-visible:opacity-100",
             isFavorited
               ? "text-amber-500 dark:text-amber-400 opacity-100 bg-amber-500/10"
-              : "text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-amber-500 dark:hover:text-amber-400 hover:bg-muted",
+              : "text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover-none:opacity-100 hover:text-amber-500 dark:hover:text-amber-400 hover:bg-muted",
           )}
           title={isFavorited ? "Remove from Favorites" : "Add to Favorites"}
           aria-label={isFavorited ? `Remove ${tool.name} from Favorites` : `Add ${tool.name} to Favorites`}
@@ -158,7 +158,7 @@ export const QuickToolsHub: React.FC<QuickToolsHubProps> = ({
                 type="button"
                 onClick={() => setSearchQuery("")}
                 aria-label="Clear tool search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-muted-foreground hover:text-foreground"
+                className="inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-muted-foreground hover:text-foreground"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

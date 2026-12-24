@@ -361,7 +361,7 @@ export const AudioTranscription: React.FC = () => {
             <button
               type="button"
               onClick={refreshHealth}
-              className="rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/10"
+              className="inline-flex items-center justify-center rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/10"
               title="Refresh status"
             >
               <RefreshCw
@@ -711,6 +711,7 @@ export const AudioTranscription: React.FC = () => {
                     {job.audioUrl && job.status !== "recording" && (
                       <div className="mb-2 flex items-center gap-2">
                         <button
+                          aria-label="Play or pause"
                           onClick={() => togglePlayback(job.id)}
                           className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-100 text-violet-600 hover:bg-violet-200 dark:bg-violet-900/30 dark:text-violet-400 dark:hover:bg-violet-900/50"
                         >

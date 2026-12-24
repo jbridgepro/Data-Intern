@@ -611,7 +611,7 @@ export function SQLExportWizard() {
                     type="button"
                     onClick={() => setOperationMode(mode)}
                     className={cn(
-                      "flex items-center gap-2 rounded-xl border px-4 py-2.5 text-left transition-all min-w-0",
+                      "flex items-center gap-2 rounded-xl border px-4 py-2.5 text-left transition min-w-0",
                       isActive
                         ? "border-slate-900/20 bg-white dark:bg-slate-900 shadow-sm dark:border-white/15 text-slate-900 dark:text-slate-100 ring-1 ring-slate-900/5 dark:ring-white/10"
                         : "border-transparent bg-transparent hover:bg-white/80 dark:hover:bg-slate-800/80 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200",
