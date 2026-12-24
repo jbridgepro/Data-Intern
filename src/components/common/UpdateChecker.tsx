@@ -69,7 +69,7 @@ export const UpdateChecker: React.FC = () => {
           {status !== "downloading" && status !== "ready" && (
             <button
               onClick={() => setDismissed(true)}
-              className="rounded-lg p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors"
+              className="inline-flex items-center justify-center rounded-lg p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors"
               aria-label="Dismiss update notification"
               title="Remind me later"
             >

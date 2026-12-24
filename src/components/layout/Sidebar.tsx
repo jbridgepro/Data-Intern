@@ -154,7 +154,7 @@ const FavoriteDraggableItem = ({
       {/* Drag handle - visible on hover */}
       <span
         onPointerDown={(e) => dragControls.start(e)}
-        className="flex h-6 w-6 -ml-1.5 items-center justify-center cursor-grab active:cursor-grabbing rounded opacity-0 group-hover:opacity-60 hover:opacity-100! hover-none:opacity-100 transition-opacity shrink-0 text-slate-400 dark:text-slate-500 touch-none pointer-coarse:h-11 pointer-coarse:w-8"
+        className="flex h-6 w-6 -ml-1.5 items-center justify-center cursor-grab active:cursor-grabbing rounded opacity-0 group-hover:opacity-60 group-focus-within:opacity-100 hover:opacity-100! hover-none:opacity-100 transition-opacity shrink-0 text-slate-400 dark:text-slate-500 touch-none pointer-coarse:h-11 pointer-coarse:w-8"
         title="Drag to reorder"
         aria-hidden="true"
       >
@@ -164,7 +164,7 @@ const FavoriteDraggableItem = ({
       {/* Clickable navigation area */}
       <button
         onClick={onNavigate}
-        className="focus-inset flex min-h-6 items-center gap-3 flex-1 min-w-0 rounded text-left"
+        className="focus-inset flex items-center gap-3 flex-1 min-w-0 rounded text-left"
         aria-label={item.label}
       >
         {isActive && (
@@ -623,7 +623,7 @@ export const Sidebar = ({
             {item.shortcut && (
               <span
                 aria-hidden="true"
-                className="shrink-0 text-[10px] text-slate-500 dark:text-slate-400 opacity-0 group-hover/nav:opacity-100 group-focus-within/nav:opacity-100 transition-opacity font-mono bg-slate-100 dark:bg-slate-800 px-1 rounded border dark:border-slate-700"
+                className="shrink-0 text-[10px] text-slate-500 dark:text-slate-400 opacity-0 group-hover/nav:opacity-100 hover-none:opacity-100 group-focus-within/nav:opacity-100 transition-opacity font-mono bg-slate-100 dark:bg-slate-800 px-1 rounded border dark:border-slate-700"
               >
                 {modifierSymbol}
                 {item.shortcut}
@@ -783,24 +783,25 @@ export const Sidebar = ({
         {/* Search Input */}
         <div
           className={cn(
-            "px-4 mb-2 pb-2 border-b border-transparent transition-all",
+            "px-4 mb-2 pb-2 border-b border-transparent transition",
             isExpanded ? "opacity-100" : "opacity-0 h-0 hidden",
           )}
         >
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
             <Input
+              aria-label="Search pages"
               ref={searchInputRef}
               type="text"
               placeholder={`Search... (${modifierSymbol}K)`}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-8 h-9 text-xs bg-slate-100/50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-800 transition-all rounded-lg"
+              className="pl-9 pr-8 h-9 text-xs bg-slate-100/50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-800 transition rounded-lg"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                className="inline-flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                 aria-label="Clear search"
               >
                 <X className="h-3 w-3 text-slate-400" />
@@ -821,6 +822,7 @@ export const Sidebar = ({
           <Tooltip delayDuration={0}>
             <TooltipTrigger asChild>
               <Button
+                aria-label="Search pages"
                 variant="ghost"
                 size="icon"
                 className="h-10 w-10 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 mb-4"
@@ -847,7 +849,7 @@ export const Sidebar = ({
               <button
                 onClick={() => toggleSection("favorites")}
                     aria-expanded={expandedSections.has("favorites")}
-                className="focus-inset w-full flex min-h-6 items-center gap-2 px-3 py-1.5 text-[10px] font-bold text-amber-500 dark:text-amber-400 uppercase tracking-widest hover:text-amber-600 dark:hover:text-amber-300 transition-colors group"
+                className="focus-inset w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-bold text-amber-500 dark:text-amber-400 uppercase tracking-widest hover:text-amber-600 dark:hover:text-amber-300 transition-colors group"
               >
                 {expandedSections.has("favorites") ? (
                   <ChevronDown className="h-2.5 w-2.5 transition-transform opacity-70" />
@@ -992,7 +994,7 @@ export const Sidebar = ({
                   <button
                     onClick={() => toggleSection(sectionKey)}
                     aria-expanded={isSectionExpanded}
-                    className="focus-inset w-full flex min-h-6 items-center gap-2 px-3 py-1.5 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest hover:text-slate-600 dark:hover:text-slate-300 transition-colors group"
+                    className="focus-inset w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest hover:text-slate-600 dark:hover:text-slate-300 transition-colors group"
                   >
                     {isSectionExpanded ? (
                       <ChevronDown className="h-2.5 w-2.5 transition-transform opacity-70" />
@@ -1058,6 +1060,7 @@ export const Sidebar = ({
               <Tooltip delayDuration={0}>
                 <TooltipTrigger asChild>
                   <button
+                    aria-label="Toggle agents"
                     onClick={onToggleAgentSidebar}
                     className={cn(
                       "flex items-center justify-center h-10 w-10 rounded-lg transition-colors relative",
@@ -1109,6 +1112,7 @@ export const Sidebar = ({
               <Tooltip delayDuration={0}>
                 <TooltipTrigger asChild>
                   <button
+                    aria-label={themeMode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
                     onClick={toggleTheme}
                     className="flex items-center justify-center h-10 w-10 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800/50 transition-colors"
                   >

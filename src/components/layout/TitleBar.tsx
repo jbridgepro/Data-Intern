@@ -26,6 +26,7 @@ export const TitleBar = ({ isVisible, onSettingsClick }: TitleBarProps) => {
       <div className="flex items-center gap-2">
         {onSettingsClick && (
           <Button
+            aria-label="Open settings"
             variant="ghost"
             size="icon"
             className="h-6 w-6"

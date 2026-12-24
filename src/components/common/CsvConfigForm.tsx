@@ -461,7 +461,7 @@ export const CsvConfigForm = <T extends CsvConfig>({ config, setConfig, isCreati
                                                             onClick={() => moveColumn(index, 'up')}
                                                             aria-label={`Move ${colId} up`}
                                                             disabled={index === 0 || isCreating}
-                                                            className="text-muted-foreground hover:text-foreground disabled:opacity-30"
+                                                            className="inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30"
                                                         >
                                                             <ArrowUp className="h-3 w-3" />
                                                         </button>
@@ -469,14 +469,14 @@ export const CsvConfigForm = <T extends CsvConfig>({ config, setConfig, isCreati
                                                             onClick={() => moveColumn(index, 'down')}
                                                             aria-label={`Move ${colId} down`}
                                                             disabled={index === (config.csvColumnOrder?.length || 0) - 1 || isCreating}
-                                                            className="text-muted-foreground hover:text-foreground disabled:opacity-30"
+                                                            className="inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30"
                                                         >
                                                             <ArrowDown className="h-3 w-3" />
                                                         </button>
                                                         <button 
                                                             onClick={() => removeColumn(colId)}
                                                             disabled={isCreating}
-                                                            className="text-muted-foreground hover:text-red-500 disabled:opacity-30 mt-1"
+                                                            className="inline-flex items-center justify-center text-muted-foreground hover:text-red-500 disabled:opacity-30 mt-1"
                                                             title="Remove column"
                                                         >
                                                             <Trash className="h-3 w-3" />
