@@ -371,19 +371,10 @@ export const PromptOptimizer: React.FC = () => {
             size="sm"
             className="h-7 text-xs gap-1.5 bg-purple-600 hover:bg-purple-700 text-white"
             onClick={handleImproveWithAI}
-            disabled={!input.trim() || isImproving}
+            loading={isImproving} disabled={!input.trim()}
           >
-            {isImproving ? (
-              <>
-                <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
-                Improving…
-              </>
-            ) : (
-              <>
-                <Bot className="h-3 w-3" aria-hidden />
+            <Bot className="h-3 w-3" aria-hidden />
                 Improve with AI
-              </>
-            )}
           </Button>
         </div>
       </div>
@@ -416,7 +407,7 @@ export const PromptOptimizer: React.FC = () => {
                 )
               }
             >
-              <SelectTrigger className="w-[130px] h-7 text-xs">
+              <SelectTrigger aria-label="AI provider" className="w-[130px] h-7 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -430,6 +421,7 @@ export const PromptOptimizer: React.FC = () => {
             {settings.provider === "ollama" && (
               <>
                 <Input
+                  aria-label="Ollama address"
                   value={baseUrl}
                   onChange={(e) => handleOllamaBaseUrlChange(e.target.value)}
                   placeholder="http://localhost:11434"
@@ -445,7 +437,7 @@ export const PromptOptimizer: React.FC = () => {
                     value={currentOllamaModel}
                     onValueChange={handleOllamaModelChange}
                   >
-                    <SelectTrigger className="w-[140px] h-7 text-xs">
+                    <SelectTrigger aria-label="Model" className="w-[140px] h-7 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -458,6 +450,7 @@ export const PromptOptimizer: React.FC = () => {
                   </Select>
                 ) : (
                   <Input
+                    aria-label="Model"
                     value={currentOllamaModel}
                     onChange={(e) => handleOllamaModelChange(e.target.value)}
                     placeholder="llama3.2:3b"
@@ -486,7 +479,7 @@ export const PromptOptimizer: React.FC = () => {
                 value={settings.model}
                 onValueChange={handleAnthropicModelChange}
               >
-                <SelectTrigger className="w-[160px] h-7 text-xs">
+                <SelectTrigger aria-label="Model" className="w-[160px] h-7 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -509,7 +502,7 @@ export const PromptOptimizer: React.FC = () => {
                 }
                 onValueChange={handleOpenRouterModelChange}
               >
-                <SelectTrigger className="w-[200px] h-7 text-xs">
+                <SelectTrigger aria-label="Model" className="w-[200px] h-7 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -553,7 +546,7 @@ export const PromptOptimizer: React.FC = () => {
           <button
             type="button"
             onClick={() => setErrorMessage(null)}
-            className="ml-auto text-red-400 hover:text-red-600 dark:hover:text-red-300"
+            className="inline-flex items-center justify-center ml-auto text-red-400 hover:text-red-600 dark:hover:text-red-300"
             title="Dismiss error"
             aria-label="Dismiss error"
           >
@@ -603,7 +596,7 @@ export const PromptOptimizer: React.FC = () => {
             }}
             aria-label="Prompt input"
             placeholder="Enter your prompt here, or use voice input..."
-            className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 text-sm leading-relaxed text-foreground focus:outline-none"
+            className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 text-sm leading-relaxed text-foreground"
             spellCheck={false}
           />
 
@@ -687,7 +680,7 @@ export const PromptOptimizer: React.FC = () => {
             onChange={(e) => setOutput(e.target.value)}
             aria-label="Optimized prompt output"
             placeholder="Your optimized prompt will appear here — you can edit it directly."
-            className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 font-sans text-sm leading-relaxed text-foreground focus:outline-none"
+            className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 font-sans text-sm leading-relaxed text-foreground"
           />
 
           {/* Best Practices — collapsible footer like other tools */}

@@ -234,7 +234,7 @@ export const VoiceControlPanel = ({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-2xl transition-all duration-500",
+        "relative overflow-hidden rounded-2xl transition",
         // Glassmorphism background
         "bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl",
         "border border-slate-200/50 dark:border-slate-700/50",
@@ -288,6 +288,7 @@ export const VoiceControlPanel = ({
           </div>
           {onOpenSettings && (
             <Button
+              aria-label="Voice settings"
               variant="ghost"
               size="icon"
               onClick={onOpenSettings}
@@ -345,6 +346,7 @@ export const VoiceControlPanel = ({
           {/* Pause/Resume (only when listening) */}
           {voiceState === "listening" && (
             <Button
+              aria-label="Pause or resume listening"
               variant="ghost"
               size="icon"
               onClick={handlePauseResume}
@@ -372,12 +374,13 @@ export const VoiceControlPanel = ({
             )}
 
             <Button
+              aria-label="Start or stop listening"
               onClick={handleToggleListening}
               disabled={
                 voiceState === "speaking" || voiceState === "processing"
               }
               className={cn(
-                "relative h-16 w-16 rounded-full transition-all duration-300",
+                "relative h-16 w-16 rounded-full transition",
                 "shadow-lg hover:shadow-xl",
                 voiceState === "listening"
                   ? "bg-gradient-to-br from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white"
@@ -395,6 +398,7 @@ export const VoiceControlPanel = ({
           {/* Stop Button (when active) */}
           {isActive && (
             <Button
+              aria-label="Stop"
               variant="ghost"
               size="icon"
               onClick={handleStop}

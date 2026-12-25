@@ -24,6 +24,7 @@ import {
   CheckCircle2,
   X,
 } from "lucide-react";
+import { confirmAction } from "@/components/ui/confirm";
 import { DatabaseConnection, ServerType } from "../types";
 import { buildConnectionParams } from "../utils/databaseConnection";
 import { ResultsGrid } from "./ResultsGrid";
@@ -106,7 +107,6 @@ export function QueryPanel({ connection, selectedDatabase }: QueryPanelProps) {
   const [result, setResult] = useState<QueryExecutionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
-  const [pendingDestructive, setPendingDestructive] = useState(false);
 
   const [history, setHistory] = useState<QueryHistoryEntry[]>(() => {
     try {
@@ -145,7 +145,6 @@ export function QueryPanel({ connection, selectedDatabase }: QueryPanelProps) {
       return;
     }
 
-    setPendingDestructive(false);
     setIsRunning(true);
     setError(null);
 
@@ -181,10 +180,15 @@ export function QueryPanel({ connection, selectedDatabase }: QueryPanelProps) {
     }
   }, [connection, selectedDatabase, sql, maxRows, readOnly]);
 
-  const handleRunClick = useCallback(() => {
+  const handleRunClick = useCallback(async () => {
     if (!readOnly && isDestructiveSql(sql)) {
-      setPendingDestructive(true);
-      return;
+      const confirmed = await confirmAction({
+        title: "Run a potentially destructive query?",
+        description:
+          "This statement contains DROP or TRUNCATE, or a DELETE or UPDATE without a WHERE clause.",
+        confirmLabel: "Run Anyway",
+      });
+      if (!confirmed) return;
     }
     executeQueryNow();
   }, [readOnly, sql, executeQueryNow]);
@@ -212,11 +216,11 @@ export function QueryPanel({ connection, selectedDatabase }: QueryPanelProps) {
             type="button"
             size="sm"
             onClick={handleRunClick}
-            disabled={!connection || isRunning}
+            loading={isRunning} disabled={!connection}
             className="h-8 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
           >
             <Play className="h-3.5 w-3.5" />
-            {isRunning ? "Running..." : "Run Query"}
+            Run Query
           </Button>
 
           <Button
@@ -299,7 +303,7 @@ export function QueryPanel({ connection, selectedDatabase }: QueryPanelProps) {
           placeholder="Write SQL query here... (⌘Enter / Ctrl+Enter to run)"
           aria-label="SQL query editor"
           spellCheck={false}
-          className="w-full h-40 p-3 font-mono text-xs bg-background text-foreground resize-y min-h-[110px] max-h-[320px] focus:outline-none"
+          className="w-full h-40 p-3 font-mono text-xs bg-background text-foreground resize-y min-h-[110px] max-h-[320px]"
         />
         <div className="flex items-center justify-between px-3 py-1 border-t border-border/60 bg-muted/20 text-[11px] text-muted-foreground">
           <span>
@@ -334,7 +338,7 @@ export function QueryPanel({ connection, selectedDatabase }: QueryPanelProps) {
             type="button"
             onClick={() => setError(null)}
             aria-label="Dismiss query error"
-            className="p-0.5 rounded hover:bg-destructive/15"
+            className="inline-flex items-center justify-center p-0.5 rounded hover:bg-destructive/15"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -406,53 +410,6 @@ export function QueryPanel({ connection, selectedDatabase }: QueryPanelProps) {
           </div>
         )}
       </div>
-
-      {/* Destructive Statement Guard Modal */}
-      {pendingDestructive && (
-        <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4"
-          onClick={() => setPendingDestructive(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="destructive-sql-title"
-            onClick={(e) => e.stopPropagation()}
-            className="bg-card text-card-foreground border border-border rounded-xl shadow-2xl p-5 max-w-md w-full space-y-4"
-          >
-            <div className="flex items-center gap-2 text-destructive">
-              <ShieldAlert className="h-5 w-5" />
-              <h3 id="destructive-sql-title" className="text-base font-semibold">
-                Potentially Destructive Query
-              </h3>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              This statement contains a <code className="font-mono">DROP</code>,{" "}
-              <code className="font-mono">TRUNCATE</code>, or unfiltered{" "}
-              <code className="font-mono">DELETE/UPDATE</code> without a{" "}
-              <code className="font-mono">WHERE</code> clause. Are you sure you want to execute it?
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setPendingDestructive(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={executeQueryNow}
-              >
-                Execute Anyway
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

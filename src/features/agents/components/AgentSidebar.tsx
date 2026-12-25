@@ -45,7 +45,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { AgentDeleteDialog } from "./AgentDeleteDialog";
+import { confirmDelete } from "@/components/ui/confirm";
 import { ApprovalInbox } from "./ApprovalInbox";
 import { useApprovals } from "../hooks/useApprovals";
 import { BotProfileDialog } from "./BotProfileDialog";
@@ -107,8 +107,6 @@ export const AgentSidebar = ({
   const [sortOption, setSortOption] = useState<SortOption>('running-first');
   const [filterOption, setFilterOption] = useState<FilterOption>('all');
   const [showStats, setShowStats] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [agentToDelete, setAgentToDelete] = useState<{ id: string; name: string } | null>(null);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -226,17 +224,13 @@ export const AgentSidebar = ({
     });
   }, [filteredAgents, agentStates, sortOption]);
 
-  const handleDeleteClick = (agentId: string, agentName: string) => {
-    setAgentToDelete({ id: agentId, name: agentName });
-    setDeleteDialogOpen(true);
-  };
-
-  const handleDeleteConfirm = () => {
-    if (agentToDelete) {
-      deleteAgent(agentToDelete.id);
-      setDeleteDialogOpen(false);
-      setAgentToDelete(null);
-    }
+  const handleDeleteClick = async (agentId: string, agentName: string) => {
+    const confirmed = await confirmDelete({
+      title: `Delete "${agentName}"?`,
+      description: "This cannot be undone.",
+      confirmLabel: "Delete",
+    });
+    if (confirmed) deleteAgent(agentId);
   };
 
   if (!isOpen) return null;
@@ -412,7 +406,7 @@ export const AgentSidebar = ({
             {/* Filter and Sort Controls */}
             <div className="flex gap-2">
               <Select value={filterOption} onValueChange={(value) => setFilterOption(value as FilterOption)}>
-                <SelectTrigger size="sm" className="flex-1 h-8 text-xs">
+                <SelectTrigger aria-label="Filter agents" size="sm" className="flex-1 h-8 text-xs">
                   <Filter className="h-3 w-3 mr-1.5" />
                   <SelectValue />
                 </SelectTrigger>
@@ -427,7 +421,7 @@ export const AgentSidebar = ({
               </Select>
 
               <Select value={sortOption} onValueChange={(value) => setSortOption(value as SortOption)}>
-                <SelectTrigger size="sm" className="flex-1 h-8 text-xs">
+                <SelectTrigger aria-label="Sort agents" size="sm" className="flex-1 h-8 text-xs">
                   <ArrowUpDown className="h-3 w-3 mr-1.5" />
                   <SelectValue />
                 </SelectTrigger>
@@ -672,18 +666,6 @@ export const AgentSidebar = ({
         </div>
       </motion.div>
 
-      {/* Delete Confirmation Dialog */}
-      {agentToDelete && (
-        <AgentDeleteDialog
-          isOpen={deleteDialogOpen}
-          agentName={agentToDelete.name}
-          onConfirm={handleDeleteConfirm}
-          onCancel={() => {
-            setDeleteDialogOpen(false);
-            setAgentToDelete(null);
-          }}
-        />
-      )}
       {/* Create New Bot Dialog */}
       <BotProfileDialog
         open={showNewBotDialog}

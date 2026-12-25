@@ -39,6 +39,7 @@ import {
 } from "../utils/storage";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
+import { toastUndo } from "@/components/ui/use-toast";
 
 interface ImportPanelProps {
   connection: DatabaseConnection | null;
@@ -143,8 +144,14 @@ export function ImportPanel({
   };
 
   const handleDeletePreset = (presetId: string) => {
+    const removed = presets.find((p) => p.id === presetId);
     deleteImportTemplate(presetId);
     loadPresets();
+    if (!removed) return;
+    toastUndo(`Deleted "${removed.name}"`, () => {
+      saveImportTemplate(removed);
+      loadPresets();
+    });
   };
 
   const steps = [
@@ -328,6 +335,7 @@ export function ImportPanel({
             <div className="mt-1 rounded-lg border border-dashed border-slate-300 bg-white/80 p-3 dark:border-slate-700 dark:bg-slate-950/40">
               <div className="flex items-center gap-2">
                 <Input
+                  aria-label="Source file"
                   value={sourceFile}
                   onChange={(e) => setSourceFile(e.target.value)}
                   placeholder="/Users/justin/data.csv"
@@ -362,7 +370,7 @@ export function ImportPanel({
             <div>
               <Label>Delimiter</Label>
               <Select value={delimiter} onValueChange={setDelimiter}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger aria-label="Delimiter" className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -375,7 +383,7 @@ export function ImportPanel({
             <div>
               <Label>Text Qualifier</Label>
               <Select defaultValue='"'>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger aria-label="Text qualifier" className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -387,7 +395,7 @@ export function ImportPanel({
             <div>
               <Label>Encoding</Label>
               <Select defaultValue="utf-8">
-                <SelectTrigger className="mt-1">
+                <SelectTrigger aria-label="Encoding" className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -446,12 +454,12 @@ export function ImportPanel({
           <div className="grid grid-cols-3 gap-4">
             <div>
               <Label>Server</Label>
-              <Input value={connection.server} disabled className="mt-1" />
+              <Input aria-label="Server" value={connection.server} disabled className="mt-1" />
             </div>
             <div>
               <Label>Database</Label>
               <Select value={selectedDatabase || ""}>
-                <SelectTrigger className="mt-1">
+                <SelectTrigger aria-label="Database" className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -463,7 +471,7 @@ export function ImportPanel({
             <div>
               <Label>Schema</Label>
               <Select defaultValue="dbo">
-                <SelectTrigger className="mt-1">
+                <SelectTrigger aria-label="Schema" className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -488,6 +496,7 @@ export function ImportPanel({
                 Create new:
               </Label>
               <Input
+                aria-label="New table name"
                 value={targetTable}
                 onChange={(e) => setTargetTable(e.target.value)}
                 placeholder="ImportedUsers"
@@ -510,7 +519,7 @@ export function ImportPanel({
               </Label>
               <div className="flex-1 ml-2">
                 <Select>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Existing table">
                     <SelectValue placeholder="Select Table" />
                   </SelectTrigger>
                   <SelectContent>

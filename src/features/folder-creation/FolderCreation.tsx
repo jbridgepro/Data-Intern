@@ -12,13 +12,15 @@
  * - Enhanced error handling with visual feedback
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { toastUndo } from "@/components/ui/use-toast";
+import { JobCancelled, JobProgress } from "@/components/common/JobProgress";
+import { describeCancelled, useCancellableJob } from "@/hooks/useCancellableJob";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   FolderPlus,
   Play,
   CheckCircle,
   AlertCircle,
-  Loader2,
   BarChart3,
   CheckCircle2,
   XCircle,
@@ -40,7 +42,6 @@ import { FolderPreview } from "./components/FolderPreview";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { folderCreationInfo } from "../../components/layout/toolInfoContent";
 import { Button } from "../../components/ui/button";
-import { Progress } from "../../components/ui/progress";
 import {
   Card,
   CardContent,
@@ -156,8 +157,11 @@ export const FolderCreation = () => {
   };
 
   const [status, setStatus] = useState<
-    "idle" | "creating" | "success" | "error"
+    "idle" | "creating" | "success" | "error" | "cancelled"
   >("idle");
+  const [cancelledMessage, setCancelledMessage] = useState("");
+  const job = useCancellableJob();
+  const createButtonRef = useRef<HTMLButtonElement>(null);
   const [progress, setProgress] = useState({
     current: 0,
     total: 0,
@@ -171,7 +175,12 @@ export const FolderCreation = () => {
    */
   const handleCreate = async () => {
     if (!config.rootPath) {
-      setErrorMessage("Please select a target location first.");
+      setErrorMessage("Choose a location first.");
+      setStatus("error");
+      return;
+    }
+    if (stats.total === 0) {
+      setErrorMessage("There are no folders to create. Enter at least one name.");
       setStatus("error");
       return;
     }
@@ -203,6 +212,7 @@ export const FolderCreation = () => {
       pending: totalCount,
     });
 
+    const token = job.start();
     try {
       const result = await createFolders(
         config,
@@ -217,9 +227,22 @@ export const FolderCreation = () => {
         (newStats) => {
           setStats(newStats);
         },
+        token,
       );
 
-      if (result.success) {
+      if (result.cancelled) {
+        const { success, exists, error } = result.stats;
+        const files = result.filesCreated;
+        setCancelledMessage(
+          describeCancelled("folders", {
+            created: success,
+            total: totalCount,
+            existed: exists,
+            failed: error,
+          }) + (files > 0 ? ` ${files} ${files === 1 ? "file" : "files"} created.` : ""),
+        );
+        setStatus("cancelled");
+      } else if (result.success) {
         setStatus("success");
       } else {
         setStatus("error");
@@ -229,6 +252,8 @@ export const FolderCreation = () => {
       console.error(err);
       setStatus("error");
       setErrorMessage(err.message || "Failed to create folders");
+    } finally {
+      job.finish();
     }
   };
 
@@ -257,8 +282,14 @@ export const FolderCreation = () => {
    * Deletes a preset
    */
   const deletePreset = (index: number) => {
-    const updatedPresets = presets.filter((_, i) => i !== index);
-    savePresets(updatedPresets);
+    const removed = presets[index];
+    savePresets(presets.filter((_, i) => i !== index));
+    toastUndo(`Deleted preset "${removed.name}"`, () => {
+      // Read again: presets may have been added since
+      const current = JSON.parse(localStorage.getItem("folderCreationPresets") ?? "[]");
+      current.splice(index, 0, removed);
+      savePresets(current);
+    });
   };
 
   /**
@@ -306,7 +337,7 @@ export const FolderCreation = () => {
   };
 
   const resetStatus = () => {
-    if (status === "success" || status === "error") {
+    if (status !== "idle" && status !== "creating") {
       setStatus("idle");
       setErrorMessage(null);
       setProgress({ current: 0, total: 0, status: "" });
@@ -318,7 +349,7 @@ export const FolderCreation = () => {
     progress.total > 0 ? (progress.current / progress.total) * 100 : 0;
 
   return (
-    <div className="h-full flex flex-col bg-background text-foreground">
+    <div className="@container h-full flex flex-col bg-background text-foreground">
       <PageHeader
         icon={FolderPlus}
         title="Folder Creation"
@@ -341,9 +372,11 @@ export const FolderCreation = () => {
         }
       />
 
-      <div className="flex-1 flex overflow-hidden">
+      {/* Side by side when there is room. Below 48rem the panes stack in one scrolling
+          column and the action bar sticks to the bottom. */}
+      <div className="flex-1 min-h-0 flex overflow-hidden @max-3xl:flex-col @max-3xl:overflow-y-auto @max-3xl:scroll-pb-20">
         {/* Config Panel - Left */}
-        <div className="w-[400px] border-r overflow-y-auto p-6 space-y-6 bg-card/30">
+        <div className="@container w-[25rem] shrink-0 border-r overflow-y-auto p-6 space-y-6 bg-card/30 @max-3xl:w-full @max-3xl:overflow-visible @max-3xl:border-r-0">
           <FolderForm
             config={config}
             setConfig={(newConfig) => {
@@ -368,69 +401,90 @@ export const FolderCreation = () => {
         </div>
 
         {/* Preview Panel - Right */}
-        <div className="flex-1 flex flex-col bg-slate-50/50 dark:bg-slate-900/50">
-          <div className="p-4 border-b space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col">
-                <span className="text-sm font-medium">
-                  Live Preview ({stats.total} folders)
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  Click names to edit
-                </span>
-              </div>
-
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-2">
-                  <Label htmlFor="overwrite" className="text-xs cursor-pointer">
-                    Overwrite existing
-                  </Label>
-                  <Switch
-                    id="overwrite"
-                    checked={config.overwrite || false}
-                    onCheckedChange={(c: boolean) =>
-                      setConfig((prev) => ({ ...prev, overwrite: c }))
-                    }
-                  />
+        <div className="flex-1 min-w-0 flex flex-col bg-slate-50/50 dark:bg-slate-900/50 @max-3xl:contents">
+          <div className="p-4 border-b space-y-3 @max-3xl:contents">
+            <div className="space-y-3 @max-3xl:sticky @max-3xl:bottom-0 @max-3xl:z-20 @max-3xl:order-3 @max-3xl:shrink-0 @max-3xl:border-t @max-3xl:bg-background @max-3xl:px-6 @max-3xl:py-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <div className="flex flex-col">
+                  <span className="text-sm font-medium">
+                    Live Preview ({stats.total} folders)
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Click names to edit
+                  </span>
                 </div>
 
-                <Button
-                  onClick={handleCreate}
-                  disabled={
-                    !config.rootPath ||
-                    status === "creating" ||
-                    stats.total === 0
-                  }
-                >
-                  {status === "creating" ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Creating...
-                    </>
-                  ) : (
-                    <>
-                      <Play className="mr-2 h-4 w-4" />
-                      Create Folders
-                    </>
-                  )}
-                </Button>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="overwrite" className="text-xs cursor-pointer whitespace-nowrap">
+                      Overwrite existing
+                    </Label>
+                    <Switch
+                      id="overwrite"
+                      checked={config.overwrite || false}
+                      onCheckedChange={(c: boolean) =>
+                        setConfig((prev) => ({ ...prev, overwrite: c }))
+                      }
+                    />
+                  </div>
+
+                  <Button
+                    ref={createButtonRef}
+                    onClick={handleCreate}
+                    loading={status === "creating"}
+                  >
+                    <Play className="mr-2 h-4 w-4" />
+                        Create Folders
+                  </Button>
+                </div>
               </div>
+
+              {/* Progress Bar */}
+              {status === "creating" && (
+                <JobProgress
+                  value={progressPercent}
+                  cancelling={job.cancelling}
+                  onCancel={job.cancel}
+                  returnFocus={createButtonRef}
+                />
+              )}
+
+              {/* Status / Error Messages */}
+              <AnimatePresence mode="wait">
+                {status === "error" && errorMessage && (
+                  <motion.div
+                    role="alert"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg flex items-start gap-2 text-red-600 dark:text-red-400 text-xs"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <div className="flex-1">{errorMessage}</div>
+                  </motion.div>
+                )}
+                {status === "cancelled" && (
+                  <JobCancelled key="cancelled" message={cancelledMessage} />
+                )}
+                {status === "success" && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    className="p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg flex items-center gap-2 text-green-600 dark:text-green-400 text-xs"
+                  >
+                    <CheckCircle className="h-4 w-4 shrink-0" />
+                    <div className="font-medium">
+                      Successfully created folders!
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
-
-            {/* Progress Bar */}
-            {status === "creating" && (
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>Progress</span>
-                  <span>{Math.round(progressPercent)}%</span>
-                </div>
-                <Progress value={progressPercent} className="h-2" />
-              </div>
-            )}
 
             {/* Statistics Dashboard */}
             {stats.total > 0 && (
-              <Card className="bg-card/50">
+              <Card className="bg-card/50 @max-3xl:order-1 @max-3xl:mx-6 @max-3xl:shrink-0">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-xs font-semibold flex items-center gap-2">
                     <BarChart3 className="h-3 w-3" />
@@ -474,37 +528,9 @@ export const FolderCreation = () => {
                 </CardContent>
               </Card>
             )}
-
-            {/* Status / Error Messages */}
-            <AnimatePresence mode="wait">
-              {status === "error" && errorMessage && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg flex items-start gap-2 text-red-600 dark:text-red-400 text-xs"
-                >
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                  <div className="flex-1">{errorMessage}</div>
-                </motion.div>
-              )}
-              {status === "success" && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg flex items-center gap-2 text-green-600 dark:text-green-400 text-xs"
-                >
-                  <CheckCircle className="h-4 w-4 shrink-0" />
-                  <div className="font-medium">
-                    Successfully created folders!
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
 
-          <div className="flex-1 p-4 overflow-hidden">
+          <div className="flex-1 min-h-0 p-4 overflow-hidden @max-3xl:order-2 @max-3xl:h-80 @max-3xl:flex-none @max-3xl:px-6">
             <FolderPreview nodes={nodes} onRename={handleRename} />
           </div>
         </div>

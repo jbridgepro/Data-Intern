@@ -4,7 +4,7 @@
  * Frontend component for Size Distribution Analysis (d3-free dashboard view).
  */
 
-import React, { useMemo, useState, useEffect } from "react";
+import { useMemo } from "react";
 import { FileSystemNode } from "../../utils/fileSystemScanner";
 import { VisualizationConfig } from "../../types";
 import {
@@ -18,11 +18,9 @@ import {
     File,
     Folder,
     PieChart as PieIcon,
-    BarChart3,
-    Copy,
-    FolderOpen
+    BarChart3
 } from "lucide-react";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { MoreButton, useNodeMenu } from "./NodeMenu";
 
 interface SizeAnalysisProps {
   data: FileSystemNode;
@@ -41,21 +39,15 @@ interface RankedItem {
   sizeFormatted: string;
 }
 
-interface ContextMenuState {
-    x: number;
-    y: number;
-    item: { name: string; path: string };
-}
-
 function RankedBarList({
   items,
   maxSize,
-  onContextMenu,
+  openAt,
+  openFrom,
 }: {
   items: RankedItem[];
   maxSize: number;
-  onContextMenu: (e: React.MouseEvent, item: RankedItem) => void;
-}) {
+} & Pick<ReturnType<typeof useNodeMenu>, "openAt" | "openFrom">) {
   return (
     <div className="space-y-2">
       {items.map((item, index) => {
@@ -64,11 +56,12 @@ function RankedBarList({
           <div
             key={item.path}
             className="group cursor-context-menu"
-            onContextMenu={(e) => onContextMenu(e, item)}
+            onContextMenu={(e) => openAt(e, item)}
           >
-            <div className="flex justify-between text-xs mb-1">
-              <span className="truncate text-slate-600 dark:text-slate-300 pr-2">{item.name}</span>
+            <div className="flex items-center gap-1 text-xs mb-1">
+              <span className="min-w-0 flex-1 truncate text-slate-600 dark:text-slate-300 pr-2">{item.name}</span>
               <span className="font-mono text-slate-500 shrink-0">{item.sizeFormatted}</span>
+              <MoreButton name={item.name} onOpen={(element) => openFrom(element, item)} />
             </div>
             <div className="h-2 rounded-full bg-slate-200/60 dark:bg-slate-800/60 overflow-hidden">
               <div
@@ -87,15 +80,7 @@ function RankedBarList({
 }
 
 export function SizeAnalysis({ data, config }: SizeAnalysisProps) {
-  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-
-  useEffect(() => {
-    const handleClick = () => {
-        if (contextMenu) setContextMenu(null);
-    };
-    document.addEventListener("click", handleClick);
-    return () => document.removeEventListener("click", handleClick);
-  }, [contextMenu]);
+  const { menu, openAt, openFrom } = useNodeMenu();
 
   const { fileTypeStats, topFiles, topFolders, summaryStats } = useMemo(() => {
      const stats: Record<string, { count: number; totalSize: number }> = {};
@@ -151,33 +136,6 @@ export function SizeAnalysis({ data, config }: SizeAnalysisProps) {
   const maxFileSize = topFiles[0]?.size ?? 0;
   const maxFolderSize = topFolders[0]?.size ?? 0;
   const typeTotal = fileTypeStats.reduce((sum, item) => sum + item.value, 0);
-
-  const handleContextMenu = (e: React.MouseEvent, item: RankedItem) => {
-      e.preventDefault();
-      setContextMenu({ x: e.clientX, y: e.clientY, item });
-  };
-
-  const handleCopyPath = async () => {
-    if (contextMenu) {
-      try {
-        await navigator.clipboard.writeText(contextMenu.item.path);
-      } catch (err) {
-        console.error("Failed to copy path:", err);
-      }
-      setContextMenu(null);
-    }
-  };
-
-  const handleRevealInExplorer = async () => {
-    if (contextMenu) {
-      try {
-        await revealItemInDir(contextMenu.item.path);
-      } catch (err) {
-        console.error("Failed to reveal item:", err);
-      }
-      setContextMenu(null);
-    }
-  };
 
   return (
     <div className="h-full overflow-y-auto p-6 custom-scrollbar bg-slate-50/50 dark:bg-black/20">
@@ -238,7 +196,7 @@ export function SizeAnalysis({ data, config }: SizeAnalysisProps) {
                     <BarChart3 className="h-5 w-5 text-slate-400" />
                     <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-200">Largest Files</h3>
                 </div>
-                <RankedBarList items={topFiles} maxSize={maxFileSize} onContextMenu={handleContextMenu} />
+                <RankedBarList items={topFiles} maxSize={maxFileSize} openAt={openAt} openFrom={openFrom} />
             </div>
 
             <div className="lg:col-span-2 bg-white/60 dark:bg-slate-900/60 backdrop-blur-md border border-slate-200/60 dark:border-slate-800/60 rounded-xl p-6 shadow-sm">
@@ -246,28 +204,11 @@ export function SizeAnalysis({ data, config }: SizeAnalysisProps) {
                     <Folder className="h-5 w-5 text-slate-400" />
                     <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-200">Largest Folders</h3>
                 </div>
-                <RankedBarList items={topFolders} maxSize={maxFolderSize} onContextMenu={handleContextMenu} />
+                <RankedBarList items={topFolders} maxSize={maxFolderSize} openAt={openAt} openFrom={openFrom} />
             </div>
-
-            {contextMenu && (
-                <div
-                className="fixed z-50 min-w-[180px] bg-white dark:bg-slate-800 shadow-xl rounded-xl border border-slate-200 dark:border-slate-700 py-1.5"
-                style={{ top: contextMenu.y, left: contextMenu.x }}
-                onClick={(e) => e.stopPropagation()}
-                >
-                <div className="px-3 py-1.5 text-xs font-semibold text-slate-400 border-b border-slate-100 dark:border-slate-700/50 mb-1 max-w-[200px] truncate">
-                    {contextMenu.item.name}
-                </div>
-                <button onClick={handleCopyPath} className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-left">
-                    <Copy className="h-3.5 w-3.5" /> Copy Path
-                </button>
-                <button onClick={handleRevealInExplorer} className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-left">
-                    <FolderOpen className="h-3.5 w-3.5" /> Reveal in Explorer
-                </button>
-                </div>
-            )}
         </div>
       </div>
+      {menu}
     </div>
   );
 }

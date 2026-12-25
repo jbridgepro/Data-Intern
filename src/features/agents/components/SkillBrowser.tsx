@@ -498,6 +498,7 @@ export const SkillBrowser = ({ viewMode = "all" }: SkillBrowserProps) => {
       <div className="relative">
         <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
         <Input
+          aria-label="Search skills"
           placeholder="Search skills..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
@@ -608,15 +609,9 @@ export const SkillBrowser = ({ viewMode = "all" }: SkillBrowserProps) => {
                           e.stopPropagation();
                           handleInstall(skill);
                         }}
-                        disabled={installing === skill.name}
+                        loading={installing === skill.name}
                       >
-                        {installing === skill.name ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <>
-                            <Download className="w-4 h-4 mr-2" /> Install
-                          </>
-                        )}
+                        <Download className="w-4 h-4 mr-2" /> Install
                       </Button>
                     )}
                   </div>

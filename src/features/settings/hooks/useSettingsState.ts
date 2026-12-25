@@ -5,6 +5,7 @@
  * localStorage persistence, and related handlers into one hook.
  */
 
+import { confirmAction } from "@/components/ui/confirm";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
     applyThemePreferences,
@@ -13,17 +14,9 @@ import {
     type ThemePreferences,
 } from "@/lib/themePreferences";
 import { getName, getVersion } from "@tauri-apps/api/app";
+import { toast } from "@/components/ui/use-toast";
 import packageJson from "../../../../package.json";
-
-// ============================================================================
-// Types
-// ============================================================================
-
-export interface ToastMessage {
-    id: number;
-    message: string;
-    type: "success" | "error" | "info";
-}
+import { scrollBehavior } from "@/lib/utils";
 
 // ============================================================================
 // Hook
@@ -35,7 +28,6 @@ export function useSettingsState(themeMode: "light" | "dark") {
     // --------------------------------------------------------------------------
     const [activeSection, setActiveSection] = useState("appearance");
     const [searchQuery, setSearchQuery] = useState("");
-    const [toasts, setToasts] = useState<ToastMessage[]>([]);
     const [isSaving, setIsSaving] = useState(false);
     const [hasChanges, setHasChanges] = useState(false);
     const sectionRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
@@ -384,18 +376,13 @@ export function useSettingsState(themeMode: "light" | "dark") {
     // --------------------------------------------------------------------------
     const showToast = useCallback(
         (message: string, type: "success" | "error" | "info" = "success") => {
-            const id = Date.now();
-            setToasts((prev) => [...prev, { id, message, type }]);
-            setTimeout(() => {
-                setToasts((prev) => prev.filter((t) => t.id !== id));
-            }, 3000);
+            toast({
+                title: message,
+                variant: type === "error" ? "destructive" : type === "info" ? "default" : "success",
+            });
         },
         [],
     );
-
-    const removeToast = useCallback((id: number) => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, []);
 
     // --------------------------------------------------------------------------
     // localStorage sync effects
@@ -479,7 +466,7 @@ export function useSettingsState(themeMode: "light" | "dark") {
         setActiveSection(sectionId);
         const element = sectionRefs.current[sectionId];
         if (element) {
-            element.scrollIntoView({ behavior: "smooth", block: "start" });
+            element.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
         }
     }, []);
 
@@ -533,12 +520,13 @@ export function useSettingsState(themeMode: "light" | "dark") {
         input.click();
     }, [showToast]);
 
-    const handleResetDefaults = useCallback(() => {
-        if (
-            confirm(
-                "Are you sure you want to reset all settings to defaults? This cannot be undone.",
-            )
-        ) {
+    const handleResetDefaults = useCallback(async () => {
+        const confirmed = await confirmAction({
+            title: "Reset all settings?",
+            description: "Every setting goes back to its default. This cannot be undone.",
+            confirmLabel: "Reset Settings",
+        });
+        if (confirmed) {
             const settingsKeys = [
                 "notifications-enabled", "auto-save-enabled", "confirm-before-delete",
                 "default-view-mode", "language",
@@ -625,7 +613,7 @@ export function useSettingsState(themeMode: "light" | "dark") {
         // UI state
         activeSection, setActiveSection,
         searchQuery, setSearchQuery,
-        toasts, removeToast, showToast,
+        showToast,
         isSaving, setIsSaving,
         hasChanges, setHasChanges,
         sectionRefs,

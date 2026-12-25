@@ -5,7 +5,7 @@
  * Includes environment presets for quick configuration.
  */
 
-import { X, Volume2, Mic, Settings2, Play, Loader2, Sparkles, Home, Building2, Headphones, Zap } from "lucide-react";
+import { X, Volume2, Mic, Settings2, Play, Sparkles, Home, Building2, Headphones, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useToast } from "@/components/ui/use-toast";
@@ -392,7 +392,7 @@ export const VoiceSettingsPanel = ({
             </CardTitle>
             <CardDescription>Configure voice input and output</CardDescription>
           </div>
-          <Button variant="ghost" size="sm" onClick={onClose}>
+          <Button aria-label="Close voice settings" variant="ghost" size="sm" onClick={onClose}>
             <X className="h-4 w-4" />
           </Button>
         </CardHeader>
@@ -411,7 +411,7 @@ export const VoiceSettingsPanel = ({
                     onUpdate({ provider: value as VoiceSettings["provider"] })
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Voice input provider">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -466,7 +466,7 @@ export const VoiceSettingsPanel = ({
                         key={preset.id}
                         variant="outline"
                         className={cn(
-                          "h-auto p-3 flex flex-col items-start gap-1 text-left hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-all",
+                          "h-auto p-3 flex flex-col items-start gap-1 text-left hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition",
                         )}
                         onClick={() => {
                           onUpdate(preset.settings);
@@ -629,20 +629,11 @@ export const VoiceSettingsPanel = ({
                             e.stopPropagation();
                             testVoice();
                           }}
-                          disabled={isTestingVoice}
+                          loading={isTestingVoice}
                           className="h-7 text-xs"
                         >
-                          {isTestingVoice ? (
-                            <>
-                              <Loader2 className="h-3 w-3 mr-1 animate-spin" />
-                              Testing...
-                            </>
-                          ) : (
-                            <>
-                              <Play className="h-3 w-3 mr-1" />
+                          <Play className="h-3 w-3 mr-1" />
                               Test Voice
-                            </>
-                          )}
                         </Button>
                       </div>
                       <Select
@@ -841,20 +832,11 @@ export const VoiceSettingsPanel = ({
                         e.stopPropagation();
                         testVoice();
                       }}
-                      disabled={isTestingVoice}
+                      loading={isTestingVoice}
                       className="h-7 text-xs"
                     >
-                      {isTestingVoice ? (
-                        <>
-                          <Loader2 className="h-3 w-3 mr-1 animate-spin" />
-                          Testing...
-                        </>
-                      ) : (
-                        <>
-                          <Play className="h-3 w-3 mr-1" />
+                      <Play className="h-3 w-3 mr-1" />
                           Test
-                        </>
-                      )}
                     </Button>
                   )}
                 </div>
@@ -969,7 +951,7 @@ export const VoiceSettingsPanel = ({
                     })
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Activation mode">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -1015,7 +997,7 @@ export const VoiceSettingsPanel = ({
                     })
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Update frequency">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

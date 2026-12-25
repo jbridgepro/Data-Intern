@@ -49,6 +49,7 @@ import {
   addActivityEntry,
 } from "../utils/storage";
 import { cn } from "@/lib/utils";
+import { toastUndo } from "@/components/ui/use-toast";
 
 interface ExportPanelProps {
   connection: DatabaseConnection | null;
@@ -160,8 +161,14 @@ export function ExportPanel({
   };
 
   const handleDeletePreset = (presetId: string) => {
+    const removed = presets.find((p) => p.id === presetId);
     deleteTemplate(presetId);
     loadPresets();
+    if (!removed) return;
+    toastUndo(`Deleted "${removed.name}"`, () => {
+      saveTemplate(removed);
+      loadPresets();
+    });
   };
 
   const steps = [
@@ -392,12 +399,12 @@ export function ExportPanel({
           <div className="grid grid-cols-3 gap-4">
             <div>
               <Label>Database</Label>
-              <Input value={selectedDatabase || ""} disabled className="mt-1" />
+              <Input aria-label="Database" value={selectedDatabase || ""} disabled className="mt-1" />
             </div>
             <div>
               <Label>Schema</Label>
               <Select defaultValue="dbo">
-                <SelectTrigger className="mt-1">
+                <SelectTrigger aria-label="Schema" className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -413,7 +420,7 @@ export function ExportPanel({
                   // Handle table selection
                 }}
               >
-                <SelectTrigger className="mt-1">
+                <SelectTrigger aria-label="Object" className="mt-1">
                   <SelectValue placeholder="Select Table" />
                 </SelectTrigger>
                 <SelectContent>
@@ -463,6 +470,7 @@ export function ExportPanel({
             <div>
               <Label>SQL Query</Label>
               <Textarea
+                aria-label="SQL query"
                 value={customQuery}
                 onChange={(e) => setCustomQuery(e.target.value)}
                 placeholder="SELECT * FROM Users WHERE..."
@@ -490,7 +498,7 @@ export function ExportPanel({
                   type="button"
                   onClick={() => setExportFormat(option.id)}
                   className={cn(
-                    "flex h-full flex-col gap-3 rounded-xl border px-4 py-3 text-left transition-all",
+                    "flex h-full flex-col gap-3 rounded-xl border px-4 py-3 text-left transition",
                     isActive
                       ? "border-slate-900/20 bg-slate-900/[0.04] shadow-sm dark:border-white/10 dark:bg-white/5"
                       : "border-slate-200/70 bg-white/80 hover:border-slate-300 dark:border-slate-800/70 dark:bg-slate-900/60",
@@ -529,7 +537,7 @@ export function ExportPanel({
                 <div>
                   <Label>Delimiter</Label>
                   <Select defaultValue=",">
-                    <SelectTrigger className="mt-1">
+                    <SelectTrigger aria-label="Delimiter" className="mt-1">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -542,7 +550,7 @@ export function ExportPanel({
                 <div>
                   <Label>Encoding</Label>
                   <Select defaultValue="utf-8">
-                    <SelectTrigger className="mt-1">
+                    <SelectTrigger aria-label="Encoding" className="mt-1">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -584,6 +592,7 @@ export function ExportPanel({
               <Label>Output Folder</Label>
               <div className="flex items-center gap-2 mt-1">
                 <Input
+                  aria-label="Output folder"
                   value={outputFolder}
                   onChange={(e) => setOutputFolder(e.target.value)}
                   placeholder="/Users/justin/Exports"
@@ -596,6 +605,7 @@ export function ExportPanel({
             <div>
               <Label>File Name</Label>
               <Input
+                aria-label="File name"
                 value={fileName}
                 onChange={(e) => setFileName(e.target.value)}
                 placeholder="Users_export_2025-01-24.csv"

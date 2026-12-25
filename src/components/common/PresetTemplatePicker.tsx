@@ -38,7 +38,7 @@ export function PresetTemplatePicker<T extends PresetTemplateItem>({
               key={preset.name}
               type="button"
               onClick={() => onSelectPreset(preset)}
-              className="w-full text-left p-3 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-500 hover:shadow-sm transition-all"
+              className="w-full text-left p-3 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-500 hover:shadow-sm transition"
             >
               <div className="flex items-start gap-3">
                 <Icon className="h-5 w-5 text-blue-500 mt-0.5 flex-shrink-0" />

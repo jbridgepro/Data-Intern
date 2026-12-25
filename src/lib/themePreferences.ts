@@ -34,11 +34,11 @@ export const ACCENT_PRESETS: Array<{
   color: string;
 }> = [
   { id: "default", name: "Slate", color: "#0f172a" },
-  { id: "blue", name: "Blue", color: "#3b82f6" },
+  { id: "blue", name: "Blue", color: "#2563eb" },
   { id: "emerald", name: "Emerald", color: "#10b981" },
   { id: "amber", name: "Amber", color: "#f59e0b" },
-  { id: "rose", name: "Rose", color: "#f43f5e" },
-  { id: "violet", name: "Violet", color: "#8b5cf6" },
+  { id: "rose", name: "Rose", color: "#e11d48" },
+  { id: "violet", name: "Violet", color: "#7c3aed" },
   { id: "cyan", name: "Cyan", color: "#06b6d4" },
 ];
 
@@ -162,8 +162,33 @@ const getLuminance = (hex: string) => {
   return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs;
 };
 
-const getReadableTextColor = (hex: string) => {
-  return getLuminance(hex) > 0.5 ? "#0f172a" : "#f8fafc";
+const getContrast = (a: string, b: string) => {
+  const [hi, lo] = [getLuminance(a), getLuminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+/** Near-black or near-white, whichever reads better. Falls back to pure black or white for mid tones. */
+export const getReadableTextColor = (hex: string) => {
+  const best = (dark: string, light: string) =>
+    getContrast(hex, dark) >= getContrast(hex, light) ? dark : light;
+  const soft = best("#0f172a", "#f8fafc");
+  return getContrast(hex, soft) >= 4.5 ? soft : best("#000000", "#ffffff");
+};
+
+/** Moves `color` towards `target` only as far as needed to reach `ratio` on every background. */
+const ensureContrast = (
+  color: string,
+  target: string,
+  backgrounds: string[],
+  ratio: number,
+) => {
+  for (let step = 0; step < 20; step++) {
+    const candidate = mixColors(color, target, step / 20);
+    if (backgrounds.every((bg) => getContrast(candidate, bg) >= ratio)) {
+      return candidate;
+    }
+  }
+  return target;
 };
 
 export const loadThemePreferences = (): ThemePreferences => {
@@ -229,6 +254,9 @@ export const applyThemePreferences = (preferences: ThemePreferences) => {
     root.classList.remove("theme-custom-colors");
     root.style.removeProperty("--custom-accent");
     root.style.removeProperty("--custom-accent-foreground");
+    root.style.removeProperty("--custom-accent-hover-mix");
+    root.style.removeProperty("--custom-destructive-text");
+    root.style.removeProperty("--custom-accent-surface");
     root.style.removeProperty("--custom-background");
     root.style.removeProperty("--custom-foreground");
     root.style.removeProperty("--custom-card");
@@ -248,21 +276,51 @@ export const applyThemePreferences = (preferences: ThemePreferences) => {
   const foreground = getReadableTextColor(background);
   const accentForeground = getReadableTextColor(accent);
 
-  const isDark = getLuminance(background) < 0.5;
+  const lightText = getLuminance(foreground) > 0.5;
+  // Panels normally shade towards the text colour. On mid tones that would make text
+  // unreadable, so shade away from it instead.
+  const shadeAmount = lightText ? 0.18 : 0.1;
+  const towardsText = lightText ? "#ffffff" : "#000000";
+  const isDark =
+    getContrast(foreground, mixColors(background, towardsText, shadeAmount)) >= 4.5
+      ? lightText
+      : !lightText;
   const shadeTarget = isDark ? "#ffffff" : "#000000";
   const card = mixColors(background, shadeTarget, isDark ? 0.08 : 0.04);
   const popover = mixColors(background, shadeTarget, isDark ? 0.12 : 0.06);
   const secondary = mixColors(background, shadeTarget, isDark ? 0.16 : 0.08);
   const muted = mixColors(background, shadeTarget, isDark ? 0.18 : 0.1);
-  const mutedForeground = mixColors(foreground, background, 0.35);
+  const surfaces = [background, card, popover, secondary, muted];
+  const mutedForeground = ensureContrast(
+    mixColors(foreground, background, 0.35),
+    foreground,
+    surfaces,
+    4.5,
+  );
   const border = mixColors(background, shadeTarget, isDark ? 0.24 : 0.16);
   const input = mixColors(background, shadeTarget, isDark ? 0.2 : 0.12);
   const sidebar = mixColors(background, shadeTarget, isDark ? 0.04 : 0.02);
-  const ring = mixColors(accent, accentForeground, 0.2);
+  // Used for focus rings and for coloured text
+  const ring = ensureContrast(accent, foreground, surfaces, 4.5);
+
+  // Hover and selected surface: a tint of the accent, weaker where text would suffer
+  const accentSurface = ensureContrast(
+    mixColors(background, accent, 0.16),
+    background,
+    [foreground],
+    4.5,
+  );
+  const destructiveText = ensureContrast("#dc2626", foreground, surfaces, 4.5);
 
   root.classList.add("theme-custom-colors");
+  root.style.setProperty("--custom-accent-surface", accentSurface);
+  root.style.setProperty("--custom-destructive-text", destructiveText);
   root.style.setProperty("--custom-accent", accent);
   root.style.setProperty("--custom-accent-foreground", accentForeground);
+  root.style.setProperty(
+    "--custom-accent-hover-mix",
+    getLuminance(accentForeground) > 0.5 ? "black" : "white",
+  );
   root.style.setProperty("--custom-background", background);
   root.style.setProperty("--custom-foreground", foreground);
   root.style.setProperty("--custom-card", card);

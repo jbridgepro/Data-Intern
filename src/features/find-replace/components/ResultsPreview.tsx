@@ -26,7 +26,7 @@ import {
   Search,
   ChevronsUpDown,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, rowHeight } from "@/lib/utils";
 import { revealItemInDir, openPath } from "@tauri-apps/plugin-opener";
 import {
   Tooltip,
@@ -203,8 +203,8 @@ export const ResultsPreview = ({
       const row = flatRows[idx];
       if (!row) return 34;
       if (row.type === "section") return 36;
-      if (row.type === "file") return 38;
-      return 32;
+      if (row.type === "file") return rowHeight(38);
+      return rowHeight(32);
     },
     overscan: 12,
   });
@@ -303,7 +303,7 @@ export const ResultsPreview = ({
           tabIndex={0}
           onKeyDown={handleListKeyDown}
           aria-label="Search results"
-          className="flex-1 overflow-y-auto focus:outline-none"
+          className="flex-1 overflow-y-auto"
         >
           <div
             style={{
@@ -360,7 +360,7 @@ export const ResultsPreview = ({
                           onClick={() => toggleFileCollapse(row.id)}
                           aria-expanded={!row.isCollapsed}
                           aria-label={row.isCollapsed ? `Expand ${fileName}` : `Collapse ${fileName}`}
-                          className="p-0.5 rounded text-muted-foreground hover:text-foreground"
+                          className="inline-flex items-center justify-center p-0.5 rounded text-muted-foreground hover:text-foreground"
                         >
                           {row.isCollapsed ? (
                             <ChevronRight className="h-4 w-4" />
@@ -419,14 +419,14 @@ export const ResultsPreview = ({
                           {row.matchCount}
                         </span>
 
-                        <div className="flex items-center gap-0.5 opacity-0 group-hover/file:opacity-100 group-focus-within/file:opacity-100 transition-opacity shrink-0">
+                        <div className="flex items-center gap-0.5 opacity-0 group-hover/file:opacity-100 hover-none:opacity-100 group-focus-within/file:opacity-100 transition-opacity shrink-0">
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <button
                                 type="button"
                                 onClick={() => openPath(row.path).catch(() => {})}
                                 aria-label={`Open ${fileName}`}
-                                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                className="inline-flex items-center justify-center p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
                               >
                                 <ExternalLink className="h-3.5 w-3.5" />
                               </button>
@@ -439,7 +439,7 @@ export const ResultsPreview = ({
                                 type="button"
                                 onClick={() => revealItemInDir(row.path).catch(() => {})}
                                 aria-label={`Reveal ${fileName} in folder`}
-                                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                className="inline-flex items-center justify-center p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
                               >
                                 <FolderOpen className="h-3.5 w-3.5" />
                               </button>
@@ -452,7 +452,7 @@ export const ResultsPreview = ({
                                 type="button"
                                 onClick={() => handleCopyPath(row.path)}
                                 aria-label={`Copy path for ${fileName}`}
-                                className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                                className="inline-flex items-center justify-center p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
                               >
                                 {copiedPath === row.path ? (
                                   <Check className="h-3.5 w-3.5 text-emerald-500" />

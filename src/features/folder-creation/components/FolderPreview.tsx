@@ -130,6 +130,7 @@ const EditableNode = ({
         {isEditing && !isPlaceholder && canEdit ? (
           <Input
             ref={inputRef}
+            aria-label="Folder name"
             value={tempName}
             onChange={(e) => setTempName(e.target.value)}
             onBlur={handleCreate}
@@ -152,7 +153,7 @@ const EditableNode = ({
               {node.name}
             </span>
             {canEdit && (
-              <Edit2 className="h-3 w-3 text-muted-foreground opacity-0 group-hover/text:opacity-100 transition-opacity shrink-0 cursor-pointer" />
+              <Edit2 className="h-3 w-3 text-muted-foreground opacity-0 group-hover/text:opacity-100 group-focus-within/text:opacity-100 hover-none:opacity-100 transition-opacity shrink-0 cursor-pointer" />
             )}
           </div>
         )}

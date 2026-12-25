@@ -16,6 +16,7 @@
  * - Individual and batch conversion support
  */
 
+import { confirmDelete } from "@/components/ui/confirm";
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { Command, Child } from "@tauri-apps/plugin-shell";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -583,7 +584,13 @@ export const FileConverter: React.FC = () => {
     setJobs(prev => { const filtered = prev.filter(j => j.id !== id); if (selectedJobId === id) setSelectedJobId(filtered[0]?.id ?? null); return filtered; });
   };
 
-  const clearAll = () => {
+  const clearAll = async () => {
+    const confirmed = await confirmDelete({
+      title: `Clear ${jobs.length} file${jobs.length !== 1 ? "s" : ""} from the list?`,
+      description: "Running conversions stop. Files on disk are not deleted.",
+      confirmLabel: "Clear List",
+    });
+    if (!confirmed) return;
     Object.values(previewUrls).forEach(url => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); });
     setPreviewUrls({}); setFileMetadata({});
     childProcesses.current.forEach(child => { try { child.kill(); } catch { /* ignore */ } });
@@ -982,7 +989,7 @@ export const FileConverter: React.FC = () => {
                 <FolderOpen className="h-3.5 w-3.5" /><span className="max-w-[120px] truncate hidden sm:inline">{destinationPath ? destinationPath.split(/[/\\]/).pop() : "Source folder"}</span>
               </Button>
             </TooltipTrigger><TooltipContent>{destinationPath || "Output to same folder as source"}</TooltipContent></Tooltip>
-            {jobs.length > 0 && (<Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" onClick={clearAll} className="h-8 w-8 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent>Clear all files</TooltipContent></Tooltip>)}
+            {jobs.length > 0 && (<Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" onClick={clearAll} aria-label="Clear list" className="h-8 w-8 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button></TooltipTrigger><TooltipContent>Clear all files</TooltipContent></Tooltip>)}
           </div>
         </div>
 
@@ -1005,7 +1012,7 @@ export const FileConverter: React.FC = () => {
                   <p className="text-xs text-muted-foreground mb-5 max-w-[220px]">Drag & drop files here, or choose a file type to get started</p>
                   <div className="grid grid-cols-3 gap-2 w-full max-w-[260px]">
                     {([{ type: "video" as FileCategory, icon: Film, label: "Video" }, { type: "audio" as FileCategory, icon: Music, label: "Audio" }, { type: "image" as FileCategory, icon: ImageIcon, label: "Image" }, { type: "document" as FileCategory, icon: FileText, label: "Document" }, { type: "spreadsheet" as FileCategory, icon: FileSpreadsheet, label: "Spreadsheet" }]).map(({ type, icon: TypeIcon, label }) => (
-                      <button key={type} onClick={() => handleSelectFiles(type)} className={cn("flex flex-col items-center gap-1.5 p-3 rounded-lg border transition-all hover:shadow-sm", TYPE_COLORS[type].bg, TYPE_COLORS[type].border, "hover:scale-[1.02] active:scale-[0.98]")}>
+                      <button key={type} onClick={() => handleSelectFiles(type)} className={cn("flex flex-col items-center gap-1.5 p-3 rounded-lg border transition hover:shadow-sm", TYPE_COLORS[type].bg, TYPE_COLORS[type].border, "hover:scale-[1.02] active:scale-[0.98]")}>
                         <TypeIcon className={cn("h-5 w-5", TYPE_COLORS[type].text)} /><span className={cn("text-[11px] font-medium leading-tight", TYPE_COLORS[type].text)}>{label}</span>
                       </button>
                     ))}
@@ -1029,7 +1036,7 @@ export const FileConverter: React.FC = () => {
                             setSelectedJobId(job.id);
                           }
                         }}
-                        className={cn("group relative flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", isSelected ? "bg-accent shadow-sm" : "hover:bg-accent/50")}
+                        className={cn("group relative flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer transition", isSelected ? "bg-accent shadow-sm" : "hover:bg-accent/50")}
                       >
                         <div className={cn("h-8 w-8 rounded-md flex items-center justify-center shrink-0", colors.badgeBg)}><FileTypeIcon type={job.type} className={cn("h-4 w-4", colors.text)} /></div>
                         <div className="flex-1 min-w-0">
@@ -1048,10 +1055,10 @@ export const FileConverter: React.FC = () => {
                         <div className="flex items-center gap-0.5 shrink-0">
                           {job.status === "converting" && <span className="text-[10px] font-bold text-primary mr-1">{job.progress}%</span>}
                           {job.status === "converting" && (
-                            <Tooltip><TooltipTrigger asChild><button type="button" onClick={e => cancelJob(job.id, e)} aria-label={`Cancel ${job.name}`} className="p-1 rounded opacity-70 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-destructive transition-all"><X className="h-3.5 w-3.5" /></button></TooltipTrigger><TooltipContent side="left">Cancel</TooltipContent></Tooltip>
+                            <Tooltip><TooltipTrigger asChild><button type="button" onClick={e => cancelJob(job.id, e)} aria-label={`Cancel ${job.name}`} className="inline-flex items-center justify-center p-1 rounded opacity-70 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-destructive transition"><X className="h-3.5 w-3.5" /></button></TooltipTrigger><TooltipContent side="left">Cancel</TooltipContent></Tooltip>
                           )}
                           {job.status !== "converting" && (
-                            <Tooltip><TooltipTrigger asChild><button type="button" onClick={e => removeJob(job.id, e)} aria-label={`Remove ${job.name}`} className="p-1 rounded opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-destructive transition-all"><X className="h-3.5 w-3.5" /></button></TooltipTrigger><TooltipContent side="left">Remove</TooltipContent></Tooltip>
+                            <Tooltip><TooltipTrigger asChild><button type="button" onClick={e => removeJob(job.id, e)} aria-label={`Remove ${job.name}`} className="inline-flex items-center justify-center p-1 rounded opacity-0 group-hover:opacity-100 hover-none:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-destructive transition"><X className="h-3.5 w-3.5" /></button></TooltipTrigger><TooltipContent side="left">Remove</TooltipContent></Tooltip>
                           )}
                         </div>
                       </div>
@@ -1190,7 +1197,7 @@ export const FileConverter: React.FC = () => {
                         <Badge variant="outline" className="font-mono uppercase text-[11px] px-2">{selectedJob.sourceExtension}</Badge>
                         <ArrowRight className="h-4 w-4 text-muted-foreground" />
                         <Select value={selectedJob.outputFormat} onValueChange={v => updateJobFormat(selectedJob.id, v)} disabled={selectedJob.status === "converting"}>
-                          <SelectTrigger size="sm" className="w-[100px] font-mono uppercase text-xs font-semibold"><SelectValue /></SelectTrigger>
+                          <SelectTrigger aria-label="Output format" size="sm" className="w-[100px] font-mono uppercase text-xs font-semibold"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             {/* Same format option — re-encode to adjust quality/size */}
                             {["video", "audio", "image"].includes(selectedJob.type) && (
@@ -1220,6 +1227,7 @@ export const FileConverter: React.FC = () => {
                       </div>
                       <div className="flex items-center gap-2">
                         <Input
+                          aria-label="Output file name"
                           type="text"
                           placeholder={`${selectedJob.name.substring(0, selectedJob.name.lastIndexOf("."))}_converted`}
                           value={selectedJob.customOutputName ?? ""}
@@ -1282,12 +1290,12 @@ export const FileConverter: React.FC = () => {
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="space-y-2">
                               <div className="flex items-center justify-between"><label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5"><MonitorPlay className="h-3.5 w-3.5" /> Quality</label><span className="text-xs font-semibold">{selectedJob.videoQuality ?? defaultVideoQuality}% — {GetQualityLabel(selectedJob.videoQuality ?? defaultVideoQuality)}</span></div>
-                              <Slider min={10} max={100} value={[selectedJob.videoQuality ?? defaultVideoQuality]} onValueChange={([v]) => updateJobSetting(selectedJob.id, "videoQuality", v)} />
+                              <Slider aria-label="Video quality" min={10} max={100} value={[selectedJob.videoQuality ?? defaultVideoQuality]} onValueChange={([v]) => updateJobSetting(selectedJob.id, "videoQuality", v)} />
                             </div>
                             <div className="space-y-2">
                               <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5"><MonitorPlay className="h-3.5 w-3.5" /> Resolution</label>
                               <Select value={selectedJob.videoResolution ?? defaultVideoResolution} onValueChange={v => updateJobSetting(selectedJob.id, "videoResolution", v)}>
-                                <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+                                <SelectTrigger aria-label="Resolution" size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
                                 <SelectContent>{VIDEO_RESOLUTIONS.map(r => <SelectItem key={r.id} value={r.id} className="text-xs">{r.label}<span className="text-muted-foreground ml-1">— {r.description}</span></SelectItem>)}</SelectContent>
                               </Select>
                             </div>
@@ -1299,7 +1307,7 @@ export const FileConverter: React.FC = () => {
                           <div className="space-y-2">
                             <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5"><Volume2 className="h-3.5 w-3.5" /> Bitrate</label>
                             <Select value={selectedJob.audioBitrate ?? defaultAudioBitrate} onValueChange={v => updateJobSetting(selectedJob.id, "audioBitrate", v)}>
-                              <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+                              <SelectTrigger aria-label="Bitrate" size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
                               <SelectContent>{AUDIO_BITRATES.map(b => <SelectItem key={b.id} value={b.id} className="text-xs">{b.label}<span className="text-muted-foreground ml-1">— {b.description}</span></SelectItem>)}</SelectContent>
                             </Select>
                           </div>
@@ -1313,7 +1321,7 @@ export const FileConverter: React.FC = () => {
                               <div className="space-y-2">
                                 <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5"><Ratio className="h-3.5 w-3.5" /> Aspect Ratio</label>
                                 <Select value={selectedJob.imageAspectRatio ?? "original"} onValueChange={v => updateJobSetting(selectedJob.id, "imageAspectRatio", v)}>
-                                  <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+                                  <SelectTrigger aria-label="Aspect ratio" size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
                                   <SelectContent>{IMAGE_ASPECT_RATIOS.map(r => <SelectItem key={r.id} value={r.id} className="text-xs">{r.label}<span className="text-muted-foreground ml-1">— {r.description}</span></SelectItem>)}</SelectContent>
                                 </Select>
                               </div>
@@ -1321,7 +1329,7 @@ export const FileConverter: React.FC = () => {
                               <div className="space-y-2">
                                 <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5"><Maximize2 className="h-3.5 w-3.5" /> Max Size</label>
                                 <Select value={selectedJob.imageMaxDim ?? "original"} onValueChange={v => updateJobSetting(selectedJob.id, "imageMaxDim", v)}>
-                                  <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+                                  <SelectTrigger aria-label="Maximum size" size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
                                   <SelectContent>{IMAGE_MAX_DIM_PRESETS.map(d => <SelectItem key={d.id} value={d.id} className="text-xs">{d.label}<span className="text-muted-foreground ml-1">— {d.description}</span></SelectItem>)}</SelectContent>
                                 </Select>
                               </div>
@@ -1334,7 +1342,7 @@ export const FileConverter: React.FC = () => {
                                   <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5"><Palette className="h-3.5 w-3.5" /> Compression Quality</label>
                                   <span className="text-xs font-semibold">{selectedJob.imageQuality ?? defaultImageQuality}% — {GetQualityLabel(selectedJob.imageQuality ?? defaultImageQuality)}</span>
                                 </div>
-                                <Slider min={10} max={100} value={[selectedJob.imageQuality ?? defaultImageQuality]} onValueChange={([v]) => updateJobSetting(selectedJob.id, "imageQuality", v)} />
+                                <Slider aria-label="Image quality" min={10} max={100} value={[selectedJob.imageQuality ?? defaultImageQuality]} onValueChange={([v]) => updateJobSetting(selectedJob.id, "imageQuality", v)} />
                                 <p className="text-[10px] text-muted-foreground">Lower quality = smaller file size, more compression artifacts</p>
                               </div>
                             )}
@@ -1387,7 +1395,7 @@ export const FileConverter: React.FC = () => {
                               <div className="space-y-2">
                                 <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5"><Table2 className="h-3.5 w-3.5" /> Delimiter</label>
                                 <Select value={selectedJob.csvDelimiter ?? "comma"} onValueChange={v => updateJobSetting(selectedJob.id, "csvDelimiter", v)}>
-                                  <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+                                  <SelectTrigger aria-label="Delimiter" size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
                                   <SelectContent>{CSV_DELIMITERS.map(d => <SelectItem key={d.id} value={d.id} className="text-xs">{d.label}<span className="text-muted-foreground ml-1">— {d.description}</span></SelectItem>)}</SelectContent>
                                 </Select>
                               </div>
@@ -1415,7 +1423,7 @@ export const FileConverter: React.FC = () => {
                     {/* Actions */}
                     <div className="flex items-center gap-2 pt-1">
                       {(selectedJob.status === "pending" || selectedJob.status === "error") && (
-                        <Button size="sm" onClick={() => convertSingle(selectedJob.id)} disabled={converting} className="gap-1.5">{converting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}Convert This File</Button>
+                        <Button size="sm" onClick={() => convertSingle(selectedJob.id)} loading={converting} className="gap-1.5"><Play className="h-3.5 w-3.5" />Convert This File</Button>
                       )}
                       {selectedJob.status === "converting" && <Button variant="destructive" size="sm" onClick={() => cancelJob(selectedJob.id)} className="gap-1.5"><CircleStop className="h-3.5 w-3.5" />Cancel</Button>}
                       {selectedJob.status === "completed" && selectedJob.outputPath && <Button variant="outline" size="sm" onClick={() => openOutputFolder(selectedJob.outputPath)} className="gap-1.5"><SquareArrowOutUpRight className="h-3.5 w-3.5" />Show in Folder</Button>}
@@ -1445,9 +1453,9 @@ export const FileConverter: React.FC = () => {
               {convertingCount > 0 && <span className="flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin text-primary" />{convertingCount} converting</span>}
               {completedCount > 0 && <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" />{completedCount} completed</span>}
             </div>
-            <Button onClick={convertAll} disabled={converting || pendingCount === 0} className="gap-2 shadow-sm">
-              {converting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-              {converting ? "Converting..." : `Convert All (${pendingCount})`}
+            <Button onClick={convertAll} loading={converting} disabled={pendingCount === 0} className="gap-2 shadow-sm">
+              <Play className="h-4 w-4" />
+              {`Convert All (${pendingCount})`}
             </Button>
           </div>
         )}

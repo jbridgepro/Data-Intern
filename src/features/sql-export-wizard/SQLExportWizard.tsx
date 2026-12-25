@@ -6,6 +6,7 @@
  * Layout: step-based flow, collapsible sections, compact context bar for reactive desktop.
  */
 
+import { toastUndo } from "@/components/ui/use-toast";
 import { useEffect, useMemo, useState } from "react";
 import { formatFileSize as formatBytesLabel } from "@/lib/formatBytes";
 import {
@@ -38,7 +39,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { clearActivityEntries, getActivityEntries } from "./utils/storage";
+import { clearActivityEntries, saveActivityEntries, getActivityEntries } from "./utils/storage";
 import { cn } from "@/lib/utils";
 
 type OperationMode = "export" | "import" | "query";
@@ -163,8 +164,14 @@ export function SQLExportWizard() {
   };
 
   const handleClearTimeline = () => {
+    const removed = getActivityEntries();
     clearActivityEntries();
     setActivityEntries([]);
+    if (removed.length === 0) return;
+    toastUndo("Timeline cleared", () => {
+      saveActivityEntries([...getActivityEntries(), ...removed].slice(0, 50));
+      setActivityEntries(getActivityEntries());
+    });
   };
 
   const filteredActivityEntries =
@@ -303,7 +310,7 @@ export function SQLExportWizard() {
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
+              className="focus-inset flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
               {...{ "aria-expanded": connectionOpen ? "true" : "false" }}
             >
               <div className="flex items-center gap-2">
@@ -352,7 +359,7 @@ export function SQLExportWizard() {
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
+              className="focus-inset flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
               {...{ "aria-expanded": activityOpen ? "true" : "false" }}
             >
               <div className="flex items-center gap-2">
@@ -527,7 +534,7 @@ export function SQLExportWizard() {
                   <CollapsibleTrigger asChild>
                     <button
                       type="button"
-                      className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
+                      className="focus-inset flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
                       {...{ "aria-expanded": previewOpen ? "true" : "false" }}
                     >
                       <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
@@ -604,7 +611,7 @@ export function SQLExportWizard() {
                     type="button"
                     onClick={() => setOperationMode(mode)}
                     className={cn(
-                      "flex items-center gap-2 rounded-xl border px-4 py-2.5 text-left transition-all min-w-0",
+                      "flex items-center gap-2 rounded-xl border px-4 py-2.5 text-left transition min-w-0",
                       isActive
                         ? "border-slate-900/20 bg-white dark:bg-slate-900 shadow-sm dark:border-white/15 text-slate-900 dark:text-slate-100 ring-1 ring-slate-900/5 dark:ring-white/10"
                         : "border-transparent bg-transparent hover:bg-white/80 dark:hover:bg-slate-800/80 text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200",

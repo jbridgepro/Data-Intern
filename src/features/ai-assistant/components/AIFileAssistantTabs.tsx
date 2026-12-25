@@ -171,7 +171,7 @@ export const AIFileAssistantTabs = () => {
             <div
               key={tab.id}
               className={cn(
-                "group relative px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-all duration-200 cursor-pointer min-w-[120px] max-w-[180px]",
+                "group relative px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition cursor-pointer min-w-[120px] max-w-[180px]",
                 activeTabId === tab.id
                   ? "bg-linear-to-r from-violet-500/10 to-blue-500/10 dark:from-violet-500/20 dark:to-blue-500/20 text-violet-700 dark:text-violet-300 shadow-sm border border-violet-200/50 dark:border-violet-800/50"
                   : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-slate-200",
@@ -213,10 +213,10 @@ export const AIFileAssistantTabs = () => {
                     closeTab(tab.id);
                   }}
                   className={cn(
-                    "p-0.5 rounded transition-all shrink-0",
+                    "inline-flex items-center justify-center p-0.5 rounded transition shrink-0",
                     activeTabId === tab.id
                       ? "opacity-60 hover:opacity-100 hover:bg-violet-200/50 dark:hover:bg-violet-800/50"
-                      : "opacity-0 group-hover:opacity-60 hover:opacity-100 hover:bg-slate-200 dark:hover:bg-slate-700",
+                      : "opacity-0 group-hover:opacity-60 group-focus-within:opacity-100 hover-none:opacity-100 hover:opacity-100 hover:bg-slate-200 dark:hover:bg-slate-700",
                   )}
                   title="Close tab"
                 >
@@ -237,7 +237,7 @@ export const AIFileAssistantTabs = () => {
           type="button"
           aria-label="New chat tab"
           onClick={createNewTab}
-          className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition-all duration-200 group"
+          className="inline-flex items-center justify-center p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-900/30 transition group"
           title="New Chat Tab"
         >
           <Plus className="h-4 w-4 group-hover:scale-110 transition-transform" />
@@ -245,7 +245,7 @@ export const AIFileAssistantTabs = () => {
 
         {/* More Options Button (placeholder for future features) */}
         <button
-          className="p-2 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          className="inline-flex items-center justify-center p-2 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           title="More options"
         >
           <MoreHorizontal className="h-4 w-4" />

@@ -6,7 +6,7 @@
  * all main folders or all matching subfolders via propagation mode controls.
  */
 
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   FolderConfig,
   PreCreationFileConfig,
@@ -20,6 +20,7 @@ import {
 } from "../../../utils/fileValidation";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
+import { Field, focusFirstInvalid } from "../../../components/ui/field";
 import { Label } from "../../../components/ui/label";
 import { Switch } from "../../../components/ui/switch";
 import {
@@ -59,6 +60,8 @@ export const FilePreCreationConfig = ({
   folderNodes,
 }: FilePreCreationConfigProps) => {
   const [editingFileId, setEditingFileId] = useState<string | null>(null);
+  const addFormRef = useRef<HTMLDivElement>(null);
+  const [newErrors, setNewErrors] = useState<FileErrors>({});
   const [newFile, setNewFile] = useState<{
     fileName: string;
     extension: string;
@@ -172,11 +175,10 @@ export const FilePreCreationConfig = ({
 
   // Add new file with default pattern-based propagation
   const addFile = () => {
-    const fileNameError = validateFileNameChars(newFile.fileName);
-    const extensionError = validateExtension(newFile.extension);
-
-    if (fileNameError || extensionError) {
-      alert(fileNameError || extensionError);
+    const errors = validateFile(newFile.fileName, newFile.extension);
+    setNewErrors(errors);
+    if (errors.fileName || errors.extension) {
+      focusFirstInvalid(addFormRef.current);
       return;
     }
 
@@ -326,6 +328,7 @@ export const FilePreCreationConfig = ({
                       {/* Action buttons */}
                       <div className="flex items-center gap-1 shrink-0">
                         <Switch
+                          aria-label={`Create ${file.fileName}.${file.extension}`}
                           checked={file.enabled}
                           onCheckedChange={(enabled) =>
                             updateFile(file.id, { enabled })
@@ -337,6 +340,7 @@ export const FilePreCreationConfig = ({
                           size="sm"
                           className="h-7 w-7 p-0"
                           onClick={() => setEditingFileId(file.id)}
+                          aria-label={`Edit ${file.fileName}.${file.extension}`}
                         >
                           <Edit2 className="h-3 w-3" />
                         </Button>
@@ -345,6 +349,7 @@ export const FilePreCreationConfig = ({
                           size="sm"
                           className="h-7 w-7 p-0 text-destructive hover:text-destructive"
                           onClick={() => removeFile(file.id)}
+                          aria-label={`Remove ${file.fileName}.${file.extension}`}
                         >
                           <Trash2 className="h-3 w-3" />
                         </Button>
@@ -358,7 +363,7 @@ export const FilePreCreationConfig = ({
                           updateFile(file.id, { propagationMode: "manual" })
                         }
                         className={cn(
-                          "text-xs py-1 px-2 rounded transition-all",
+                          "text-xs py-1 px-2 rounded transition",
                           currentPropagationMode === "manual"
                             ? "bg-background shadow-sm font-medium"
                             : "hover:bg-background/50",
@@ -373,7 +378,7 @@ export const FilePreCreationConfig = ({
                           })
                         }
                         className={cn(
-                          "text-xs py-1 px-2 rounded transition-all",
+                          "text-xs py-1 px-2 rounded transition",
                           currentPropagationMode === "all-main-folders"
                             ? "bg-background shadow-sm font-medium"
                             : "hover:bg-background/50",
@@ -388,7 +393,7 @@ export const FilePreCreationConfig = ({
                           })
                         }
                         className={cn(
-                          "text-xs py-1 px-2 rounded transition-all",
+                          "text-xs py-1 px-2 rounded transition",
                           currentPropagationMode === "matching-subfolders"
                             ? "bg-background shadow-sm font-medium"
                             : "hover:bg-background/50",
@@ -400,7 +405,10 @@ export const FilePreCreationConfig = ({
 
                     {/* Template Destination Selector */}
                     <div className="space-y-1">
-                      <Label className="text-[10px] text-muted-foreground">
+                      <Label
+                        htmlFor={`${file.id}-destination`}
+                        className="text-[10px] text-muted-foreground"
+                      >
                         {currentPropagationMode === "manual"
                           ? "Destination"
                           : "Template Location"}
@@ -416,7 +424,11 @@ export const FilePreCreationConfig = ({
                           })
                         }
                       >
-                        <SelectTrigger className="h-7 text-xs">
+                        <SelectTrigger
+                          aria-label="Create in"
+                          id={`${file.id}-destination`}
+                          className="h-7 text-xs"
+                        >
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -522,41 +534,55 @@ export const FilePreCreationConfig = ({
       )}
 
       {/* Add File Section */}
-      <div className="border-t pt-4 space-y-3">
+      <div ref={addFormRef} className="border-t pt-4 space-y-3">
         <div className="text-sm font-medium">Add New File</div>
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <Label className="text-xs">File Name</Label>
-            <Input
-              value={newFile.fileName}
-              onChange={(e) =>
-                setNewFile({ ...newFile, fileName: e.target.value })
-              }
-              placeholder="document"
-              className="h-8 text-xs"
-            />
-          </div>
-          <div>
-            <Label className="text-xs">Extension</Label>
-            <Input
-              value={newFile.extension}
-              onChange={(e) =>
-                setNewFile({ ...newFile, extension: e.target.value })
-              }
-              placeholder="txt"
-              className="h-8 text-xs"
-            />
-          </div>
+        <div className="grid grid-cols-2 items-start gap-2 @max-xs:grid-cols-1">
+          <Field
+            label="File Name"
+            labelClassName="text-xs"
+            error={newErrors.fileName}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                value={newFile.fileName}
+                onChange={(e) => {
+                  setNewFile({ ...newFile, fileName: e.target.value });
+                  setNewErrors((prev) => ({ ...prev, fileName: null }));
+                }}
+                placeholder="document"
+                className="h-8 text-xs"
+              />
+            )}
+          </Field>
+          <Field
+            label="Extension"
+            labelClassName="text-xs"
+            error={newErrors.extension}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                value={newFile.extension}
+                onChange={(e) => {
+                  setNewFile({ ...newFile, extension: e.target.value });
+                  setNewErrors((prev) => ({ ...prev, extension: null }));
+                }}
+                placeholder="txt"
+                className="h-8 text-xs"
+              />
+            )}
+          </Field>
         </div>
         <div>
-          <Label className="text-xs">Destination</Label>
+          <Label htmlFor="precreate-destination" className="text-xs">Destination</Label>
           <Select
             value={newFile.destination}
             onValueChange={(value) =>
               setNewFile({ ...newFile, destination: value })
             }
           >
-            <SelectTrigger className="h-8 text-xs">
+            <SelectTrigger id="precreate-destination" className="h-8 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -581,6 +607,13 @@ export const FilePreCreationConfig = ({
   );
 };
 
+type FileErrors = { fileName?: string | null; extension?: string | null };
+
+const validateFile = (fileName: string, extension: string): FileErrors => ({
+  fileName: validateFileNameChars(fileName),
+  extension: validateExtension(extension),
+});
+
 // Inline edit form component
 interface EditFileFormProps {
   file: PreCreationFileConfig;
@@ -595,6 +628,9 @@ const EditFileForm = ({
   onSave,
   onCancel,
 }: EditFileFormProps) => {
+  const formRef = useRef<HTMLDivElement>(null);
+  const errorId = useId();
+  const [errors, setErrors] = useState<FileErrors>({});
   const [fileName, setFileName] = useState(file.fileName);
   const [extension, setExtension] = useState(file.extension);
   const [destination, setDestination] = useState(
@@ -602,11 +638,10 @@ const EditFileForm = ({
   );
 
   const handleSave = () => {
-    const fileNameError = validateFileNameChars(fileName);
-    const extensionError = validateExtension(extension);
-
-    if (fileNameError || extensionError) {
-      alert(fileNameError || extensionError);
+    const found = validateFile(fileName, extension);
+    setErrors(found);
+    if (found.fileName || found.extension) {
+      focusFirstInvalid(formRef.current);
       return;
     }
 
@@ -620,21 +655,27 @@ const EditFileForm = ({
   };
 
   return (
-    <div className="flex-1 flex items-center gap-2">
+    <div ref={formRef} className="flex-1 flex flex-wrap items-center gap-2">
       <Input
+        aria-label="File name"
+        aria-invalid={errors.fileName ? true : undefined}
+        aria-describedby={errorId}
         value={fileName}
         onChange={(e) => setFileName(e.target.value)}
         className="h-7 text-xs flex-1"
         placeholder="File name"
       />
       <Input
+        aria-label="Extension"
+        aria-invalid={errors.extension ? true : undefined}
+        aria-describedby={errorId}
         value={extension}
         onChange={(e) => setExtension(e.target.value)}
         className="h-7 text-xs w-20"
         placeholder="ext"
       />
       <Select value={destination} onValueChange={setDestination}>
-        <SelectTrigger className="h-7 text-xs w-32">
+        <SelectTrigger aria-label="Destination" className="h-7 text-xs w-32">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -650,6 +691,7 @@ const EditFileForm = ({
         size="sm"
         className="h-7 w-7 p-0"
         onClick={handleSave}
+        aria-label="Save file"
       >
         <Check className="h-3 w-3 text-green-600" />
       </Button>
@@ -658,9 +700,16 @@ const EditFileForm = ({
         size="sm"
         className="h-7 w-7 p-0"
         onClick={onCancel}
+        aria-label="Cancel editing"
       >
         <X className="h-3 w-3" />
       </Button>
+      <p
+        id={errorId}
+        className="w-full text-xs text-red-700 empty:hidden dark:text-red-400"
+      >
+        {[errors.fileName, errors.extension].filter(Boolean).join(". ")}
+      </p>
     </div>
   );
 };

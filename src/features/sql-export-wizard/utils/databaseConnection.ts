@@ -77,31 +77,52 @@ export function buildConnectionString(
   return parts.join(";");
 }
 
-export function validateConnection(connection: Partial<DatabaseConnection>): {
-  valid: boolean;
-  errors: string[];
-  error?: string;
-} {
-  const errors: string[] = [];
+export type ConnectionErrors = Partial<
+  Record<"name" | "server" | "port" | "username" | "password", string>
+>;
+
+/** One message per field. `isNew` also asks for a password, as none is stored yet. */
+export function validateConnection(
+  connection: Partial<DatabaseConnection>,
+  isNew = false,
+): ConnectionErrors {
+  const errors: ConnectionErrors = {};
+  const type = connection.serverType || "mssql";
+
   if (!connection.name?.trim()) {
-    errors.push("Connection name is required");
+    errors.name = "Enter a name for this connection.";
   }
-  if (connection.serverType === "sqlite") {
-    if (!connection.database?.trim() && !connection.server?.trim()) {
-      errors.push("SQLite database file path is required");
-    }
-  } else {
+  if (type === "sqlite") {
     if (!connection.server?.trim()) {
-      errors.push("Server hostname or IP is required");
+      errors.server = "Choose or enter the database file.";
     }
+    return errors;
+  }
+
+  if (!connection.server?.trim()) {
+    errors.server = "Enter the server's host name or IP address.";
+  }
+  const { port } = connection;
+  if (
+    port !== undefined &&
+    !(Number.isInteger(port) && port >= 1 && port <= 65535)
+  ) {
+    errors.port = "Enter a port from 1 to 65535.";
+  }
+  if (connection.authentication !== "windows") {
+    if (!connection.username?.trim()) {
+      errors.username = "Enter a username.";
+    }
+    // MySQL and PostgreSQL accounts can have no password; SQL Server's cannot
     if (
-      connection.authentication === "sql-server" &&
-      !connection.username?.trim()
+      isNew &&
+      (type === "mssql" || type === "azure-sql") &&
+      !connection.password
     ) {
-      errors.push("Username is required for SQL authentication");
+      errors.password = "Enter a password.";
     }
   }
-  return { valid: errors.length === 0, errors, error: errors[0] };
+  return errors;
 }
 
 export async function testConnection(

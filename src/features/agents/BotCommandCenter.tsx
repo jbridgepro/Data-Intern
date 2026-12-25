@@ -14,7 +14,6 @@ import {
   CheckCircle2,
   Download,
   FileCode2,
-  Loader2,
   OctagonX,
   Pause,
   Pin,
@@ -54,6 +53,7 @@ import {
   type MemoryCategory,
   type MemoryScope,
 } from './services/botMemoryStore';
+import { confirmDelete } from '@/components/ui/confirm';
 import { BotProfileDialog } from './components/BotProfileDialog';
 import { ApprovalCard } from '../ai-assistant/components/ApprovalCard';
 import type { AgentConfig, BotApprovalRequest } from './types';
@@ -274,14 +274,10 @@ export function BotCommandCenter() {
                   size="sm"
                   variant="outline"
                   onClick={() => void handleRefreshBrief()}
-                  disabled={refreshingBrief}
+                  loading={refreshingBrief}
                   className="gap-1.5"
                 >
-                  {refreshingBrief ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  )}
+                  <RefreshCw className="h-3.5 w-3.5" />
                   Refresh Brief
                 </Button>
               </CardHeader>
@@ -452,15 +448,11 @@ export function BotCommandCenter() {
                           <Button
                             size="sm"
                             variant="default"
-                            disabled={running}
+                            loading={running}
                             onClick={() => void handleRunMission(m.id)}
                             className="gap-1"
                           >
-                            {running ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Play className="h-3.5 w-3.5" />
-                            )}
+                            <Play className="h-3.5 w-3.5" />
                             Run
                           </Button>
                           <Button
@@ -478,7 +470,15 @@ export function BotCommandCenter() {
                           <Button
                             size="icon"
                             variant="ghost"
-                            onClick={() => missionStore.remove(m.id)}
+                            aria-label="Delete mission"
+                            onClick={async () => {
+                              const confirmed = await confirmDelete({
+                                title: 'Delete this mission?',
+                                description: 'Its milestones and progress are removed. This cannot be undone.',
+                                confirmLabel: 'Delete',
+                              });
+                              if (confirmed) missionStore.remove(m.id);
+                            }}
                           >
                             <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
                           </Button>
@@ -667,6 +667,7 @@ export function BotCommandCenter() {
                           </div>
                           <div className="flex items-center gap-1.5">
                             <select
+                              aria-label="Artifact version"
                               value={activeArtifactVersion.version}
                               onChange={(e) => setSelectedVersion(Number(e.target.value))}
                               className="h-7 rounded border border-input bg-background px-2 text-xs text-foreground"
@@ -716,6 +717,7 @@ export function BotCommandCenter() {
               <CardContent className="space-y-3">
                 <div className="space-y-2">
                   <Textarea
+                    aria-label="New rule or preference"
                     rows={2}
                     value={memContent}
                     onChange={(e) => setMemContent(e.target.value)}
@@ -723,6 +725,7 @@ export function BotCommandCenter() {
                   />
                   <div className="flex items-center gap-2">
                     <select
+                      aria-label="Applies to"
                       value={memScope}
                       onChange={(e) => setMemScope(e.target.value as MemoryScope)}
                       className="h-8 rounded border border-input bg-background px-2 text-xs text-foreground"
@@ -731,6 +734,7 @@ export function BotCommandCenter() {
                       <option value="bot">Bot-specific</option>
                     </select>
                     <select
+                      aria-label="Category"
                       value={memCategory}
                       onChange={(e) => setMemCategory(e.target.value as MemoryCategory)}
                       className="h-8 rounded border border-input bg-background px-2 text-xs text-foreground"
@@ -797,7 +801,15 @@ export function BotCommandCenter() {
                             size="icon"
                             variant="ghost"
                             className="h-6 w-6"
-                            onClick={() => botMemoryStore.remove(m.id)}
+                            aria-label="Delete memory"
+                            onClick={async () => {
+                              const confirmed = await confirmDelete({
+                                title: 'Delete this memory?',
+                                description: 'Bots will no longer use it. This cannot be undone.',
+                                confirmLabel: 'Delete',
+                              });
+                              if (confirmed) botMemoryStore.remove(m.id);
+                            }}
                           >
                             <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
                           </Button>

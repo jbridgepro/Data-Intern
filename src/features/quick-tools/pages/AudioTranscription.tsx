@@ -7,6 +7,8 @@
  * overlay to read the full transcript once created (with optional segments).
  */
 
+import { confirmDelete } from "@/components/ui/confirm";
+import { Dialog } from "@/components/ui/dialog";
 import React, { useRef, useCallback, useEffect, useState } from "react";
 import {
   Mic,
@@ -27,7 +29,6 @@ import {
   RefreshCw,
   AlertCircle,
   FileText,
-  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -96,6 +97,24 @@ export const AudioTranscription: React.FC = () => {
   const [copied, setCopied] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
+  const handleDeleteJob = async (id: string, name: string) => {
+    const confirmed = await confirmDelete({
+      title: `Delete "${name}"?`,
+      description: "Its recording and transcript are removed. This cannot be undone.",
+      confirmLabel: "Delete",
+    });
+    if (confirmed) clearJob(id);
+  };
+
+  const handleClearAll = async () => {
+    const confirmed = await confirmDelete({
+      title: "Clear all recordings?",
+      description: `All ${jobs.length} recordings and their transcripts are removed. This cannot be undone.`,
+      confirmLabel: "Clear All",
+    });
+    if (confirmed) clearAllJobs();
+  };
+
   const [viewingTranscriptJobId, setViewingTranscriptJobId] = useState<
     string | null
   >(null);
@@ -342,7 +361,7 @@ export const AudioTranscription: React.FC = () => {
             <button
               type="button"
               onClick={refreshHealth}
-              className="rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/10"
+              className="inline-flex items-center justify-center rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/10"
               title="Refresh status"
             >
               <RefreshCw
@@ -391,7 +410,7 @@ export const AudioTranscription: React.FC = () => {
 
           {jobs.length > 0 && (
             <button
-              onClick={clearAllJobs}
+              onClick={handleClearAll}
               className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
             >
               <Trash2 className="h-4 w-4" />
@@ -542,7 +561,7 @@ export const AudioTranscription: React.FC = () => {
                   onChange={(e) =>
                     updateOptions({ enableDiarization: e.target.checked })
                   }
-                  className="rounded border-slate-300 text-violet-600 focus:ring-violet-500"
+                  className="rounded border-slate-300 text-violet-600"
                   aria-label="Enable speaker diarization"
                 />
                 Speaker diarization
@@ -692,6 +711,7 @@ export const AudioTranscription: React.FC = () => {
                     {job.audioUrl && job.status !== "recording" && (
                       <div className="mb-2 flex items-center gap-2">
                         <button
+                          aria-label="Play or pause"
                           onClick={() => togglePlayback(job.id)}
                           className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-100 text-violet-600 hover:bg-violet-200 dark:bg-violet-900/30 dark:text-violet-400 dark:hover:bg-violet-900/50"
                         >
@@ -827,7 +847,7 @@ export const AudioTranscription: React.FC = () => {
                           </button>
                         )}
                         <button
-                          onClick={() => clearJob(job.id)}
+                          onClick={() => handleDeleteJob(job.id, job.name)}
                           className="flex items-center gap-1 rounded px-2 py-1 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
                         >
                           <Trash2 className="h-3 w-3" />
@@ -849,39 +869,49 @@ export const AudioTranscription: React.FC = () => {
           const viewingJob = jobs.find((j) => j.id === viewingTranscriptJobId);
           if (!viewingJob?.transcript) return null;
           return (
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="transcript-viewer-title"
-              onClick={() => setViewingTranscriptJobId(null)}
-            >
-              <div
-                className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {/* Header */}
-                <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-700">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <FileText className="h-5 w-5 shrink-0 text-violet-500 dark:text-violet-400" />
-                    <h2
-                      id="transcript-viewer-title"
-                      className="truncate text-base font-semibold text-slate-900 dark:text-slate-100"
-                    >
-                      {viewingJob.name}
-                    </h2>
-                  </div>
+            <Dialog
+              title={
+                <>
+                  <FileText className="h-5 w-5 shrink-0 text-violet-500 dark:text-violet-400" />
+                  {viewingJob.name}
+                </>
+              }
+              onClose={() => setViewingTranscriptJobId(null)}
+              className="max-w-2xl"
+              footer={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      copyTranscript(viewingJob.id, viewingJob.transcript);
+                    }}
+                    className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                  >
+                    {copied === viewingJob.id ? (
+                      <CheckCircle className="h-4 w-4 text-emerald-500" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    )}
+                    Copy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadTranscript(viewingJob.id)}
+                    className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                  >
+                    <Download className="h-4 w-4" />
+                    Download
+                  </button>
                   <button
                     type="button"
                     onClick={() => setViewingTranscriptJobId(null)}
-                    className="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                    aria-label="Close transcript view"
+                    className="flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-sm font-medium text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"
                   >
-                    <X className="h-5 w-5" />
+                    Close
                   </button>
-                </div>
-                {/* Full transcript */}
-                <div className="flex-1 overflow-y-auto px-4 py-4">
+                </>
+              }
+            >
                   <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700 dark:text-slate-300">
                     {viewingJob.transcript}
                   </div>
@@ -916,41 +946,7 @@ export const AudioTranscription: React.FC = () => {
                       </div>
                     </div>
                   )}
-                </div>
-                {/* Footer actions */}
-                <div className="flex gap-2 border-t border-slate-200 px-4 py-3 dark:border-slate-700">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      copyTranscript(viewingJob.id, viewingJob.transcript);
-                    }}
-                    className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                  >
-                    {copied === viewingJob.id ? (
-                      <CheckCircle className="h-4 w-4 text-emerald-500" />
-                    ) : (
-                      <Copy className="h-4 w-4" />
-                    )}
-                    Copy
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => downloadTranscript(viewingJob.id)}
-                    className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                  >
-                    <Download className="h-4 w-4" />
-                    Download
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewingTranscriptJobId(null)}
-                    className="ml-auto flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-sm font-medium text-white hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-600"
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-            </div>
+            </Dialog>
           );
         })()}
     </div>

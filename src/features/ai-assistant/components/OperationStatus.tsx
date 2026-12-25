@@ -45,7 +45,7 @@ export const OperationStatus = ({
             )}
           </div>
           {onCancel && (
-            <Button variant="ghost" size="sm" onClick={onCancel}>
+            <Button aria-label="Cancel operation" variant="ghost" size="sm" onClick={onCancel}>
               <X className="h-4 w-4" />
             </Button>
           )}

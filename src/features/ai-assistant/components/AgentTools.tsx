@@ -15,6 +15,7 @@ import { getAgentMetadata } from "../../agents/agentRegistry";
 import type { AgentConfig, AgentState } from "../../agents/types";
 import { AgentAutonomySettings } from "../../agents/components/AgentAutonomySettings";
 import { cn } from "@/lib/utils";
+import { toast } from "@/components/ui/use-toast";
 
 interface AgentToolsProps {
   currentDirectory?: string;
@@ -86,9 +87,11 @@ export const AgentTools = ({
       }
     } catch (error: any) {
       console.error(`Failed to start agent ${agent.name}:`, error);
-      alert(
-        `Failed to start ${agent.name}: ${error.message || "Unknown error"}`,
-      );
+      toast({
+        title: `Could not start ${agent.name}`,
+        description: error.message || "Unknown error",
+        variant: "destructive",
+      });
     } finally {
       setStartingAgent(null);
     }
@@ -184,7 +187,7 @@ export const AgentTools = ({
               disabled={isStarting || isRunning}
               className={cn(
                 "h-auto py-3 px-4 flex flex-col items-start gap-2 text-left relative",
-                "hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-all",
+                "hover:bg-slate-50 dark:hover:bg-slate-800/50 transition",
                 "hover:border-indigo-300 dark:hover:border-indigo-700 hover:shadow-sm",
                 isRunning &&
                   "border-indigo-300 dark:border-indigo-700 bg-indigo-50/50 dark:bg-indigo-950/20",

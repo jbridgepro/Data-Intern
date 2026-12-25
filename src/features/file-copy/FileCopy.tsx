@@ -21,18 +21,22 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { fileCopyInfo } from "@/components/layout/toolInfoContent";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { X, Copy, CheckCircle, RotateCcw } from "lucide-react";
+import { X, Copy, CheckCircle, RotateCcw, AlertTriangle } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { join, dirname, basename } from "@tauri-apps/api/path";
-import { exists, mkdir } from "@tauri-apps/plugin-fs";
+import { join, dirname } from "@tauri-apps/api/path";
+import { exists, mkdir, remove } from "@tauri-apps/plugin-fs";
 import { usePersistentState } from "../../hooks/usePersistentState";
 import { toggleFolderSelection, selectRange } from "./utils/selectionUtils";
-import { isFileVisible } from "./utils/filterUtils";
 import { useVirtualFileTree } from "./hooks/useVirtualFileTree";
-
-// Types for conflict resolution
-type ConflictResolution = "overwrite" | "skip" | "rename" | "ask";
+import { ConflictDialog } from "./components/ConflictDialog";
+import type {
+  Conflict,
+  ConflictDecisions,
+  ConflictResolution,
+} from "./utils/conflicts";
+import { numberedName, type OperationResult } from "./utils/operationResult";
 
 interface OperationLogEntry {
   id: string;
@@ -73,14 +77,27 @@ export const FileCopy = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState("");
+  const [result, setResult] = useState<OperationResult | null>(null);
   const [treeKey, setTreeKey] = useState(0); // For forcing refresh
   const cancelRef = useRef(false);
-  const [lastClickedIndex, setLastClickedIndex] = useState<number>(-1);
-  const [allVisibleEntries, setAllVisibleEntries] = useState<FileEntry[]>([]);
 
   // Conflict resolution
-  const [conflictResolution, setConflictResolution, resetConflictResolution] =
-    usePersistentState<ConflictResolution>("file-copy-conflict-res", "ask");
+  const [savedResolution, setConflictResolution, resetConflictResolution] =
+    usePersistentState<ConflictResolution | "ask" | undefined>(
+      "file-copy-conflict-res",
+      undefined,
+    );
+  // Until it is changed here, follow Settings > File Copy
+  const conflictResolution =
+    savedResolution ??
+    ((localStorage.getItem("copy-conflict-resolution") || "ask") as
+      | ConflictResolution
+      | "ask");
+  const [conflictPrompt, setConflictPrompt] = useState<{
+    type: "copy" | "move";
+    conflicts: Conflict[];
+    resolve: (decisions: ConflictDecisions | null) => void;
+  } | null>(null);
   const [preserveStructure, setPreserveStructure, resetPreserveStructure] =
     usePersistentState("file-copy-preserve-struct", false);
 
@@ -181,6 +198,17 @@ export const FileCopy = () => {
     }
   }, [treeKey]);
 
+  // Select All: selects every item currently displayed in the tree (rows).
+  // Uses the visible rows from useVirtualFileTree so selection matches what the user sees.
+  const handleSelectAll = useCallback(() => {
+    if (!currentPath || rows.length === 0) return;
+    const newSelection = new Map<string, FileEntry>();
+    for (const row of rows) {
+      newSelection.set(row.entry.path, row.entry);
+    }
+    setSelectedFiles(newSelection);
+  }, [currentPath, rows]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -213,7 +241,7 @@ export const FileCopy = () => {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isProcessing]); // Added dependencies to ensure correctness
+  }, [isProcessing, handleSelectAll]);
 
   const handleSelectionChange = useCallback(
     (entry: FileEntry, isSelected: boolean) => {
@@ -229,17 +257,6 @@ export const FileCopy = () => {
     },
     [],
   );
-
-  // Select All: selects every item currently displayed in the tree (rows).
-  // Uses the visible rows from useVirtualFileTree so selection matches what the user sees.
-  const handleSelectAll = useCallback(() => {
-    if (!currentPath || rows.length === 0) return;
-    const newSelection = new Map<string, FileEntry>();
-    for (const row of rows) {
-      newSelection.set(row.entry.path, row.entry);
-    }
-    setSelectedFiles(newSelection);
-  }, [currentPath, rows]);
 
   // Invert: selects all visible items that are unselected, deselects the rest.
   // Uses rows (same as Select All) so behavior matches what the user sees.
@@ -283,77 +300,28 @@ export const FileCopy = () => {
     ],
   );
 
-  const handleItemClick = useCallback(
-    (index: number, entry: FileEntry, shiftKey: boolean) => {
-      if (shiftKey && lastClickedIndex >= 0 && allVisibleEntries.length > 0) {
-        // Range selection
-        const newSelection = selectRange(
-          allVisibleEntries,
-          lastClickedIndex,
-          index,
-          selectedFiles,
-        );
-        setSelectedFiles(newSelection);
-      } else {
-        // Single selection
-        setSelectedFiles((prev) => {
-          const next = new Map(prev);
-          if (selectedFiles.has(entry.path)) {
-            next.delete(entry.path);
-          } else {
-            next.set(entry.path, entry);
+  // Shift+click or Shift+arrow: selects the files from one visible row to another
+  const handleSelectRange = useCallback(
+    (anchor: number, to: number, previous: number | null) => {
+      const entries = rows.map((row) => row.entry);
+      setSelectedFiles((prev) => {
+        const next = new Map(prev);
+        if (previous !== null) {
+          const [min, max] = [Math.min(anchor, previous), Math.max(anchor, previous)];
+          for (const entry of entries.slice(min, max + 1)) {
+            if (!entry.isDirectory) next.delete(entry.path);
           }
-          return next;
-        });
-      }
-      setLastClickedIndex(index);
+        }
+        return selectRange(entries, anchor, to, next);
+      });
     },
-    [lastClickedIndex, allVisibleEntries, selectedFiles],
+    [rows],
   );
 
-  // Track visible entries for shift-click range selection
-  useEffect(() => {
-    const updateVisibleEntries = async () => {
-      if (!currentPath) {
-        setAllVisibleEntries([]);
-        return;
-      }
-
-      try {
-        const allFiles = await getDirectoryContents(currentPath);
-        const visible = allFiles.filter((entry) =>
-          isFileVisible(entry, {
-            searchTerm,
-            filterExtensions: activeFilters,
-            filterMode,
-            excludeTemp,
-          }),
-        );
-        setAllVisibleEntries(visible);
-      } catch (error) {
-        console.error("Failed to update visible entries:", error);
-      }
-    };
-
-    updateVisibleEntries();
-  }, [
-    currentPath,
-    getDirectoryContents,
-    searchTerm,
-    activeFilters,
-    filterMode,
-    excludeTemp,
-  ]);
-
   const handleCancelOperation = () => {
+    // The running loop stops before the next item and reports what was done
     cancelRef.current = true;
-    setIsProcessing(false);
-    setStatus("Operation cancelled");
-    if (currentOperation) {
-      setCurrentOperation((prev) =>
-        prev ? { ...prev, endTime: new Date() } : null,
-      );
-    }
+    setStatus("Cancelling after the current item...");
   };
 
   const toggleFavorite = (path: string) => {
@@ -377,24 +345,76 @@ export const FileCopy = () => {
   };
 
   const generateUniquePath = async (
-    basePath: string,
-    fileName: string,
-    extension: string,
+    directory: string,
+    name: string,
+    isDirectory: boolean,
   ): Promise<string> => {
     let counter = 1;
-    let newPath = await join(basePath, fileName);
-
-    while (await exists(newPath)) {
-      const nameWithoutExt = fileName.replace(
-        new RegExp(`\\.${extension}$`),
-        "",
-      );
-      const newFileName = `${nameWithoutExt} (${counter}).${extension}`;
-      newPath = await join(basePath, newFileName);
+    let newPath: string;
+    do {
+      newPath = await join(directory, numberedName(name, counter, isDirectory));
       counter++;
-    }
+    } while (await exists(newPath));
 
     return newPath;
+  };
+
+  /** Where an item lands in the destination, before any renaming. */
+  const getTargetPath = async (file: FileEntry): Promise<string> => {
+    if (preserveStructure && file.path.startsWith(currentPath)) {
+      const relativeDir = await dirname(
+        file.path.substring(currentPath.length + 1),
+      );
+      if (relativeDir && relativeDir !== ".") {
+        return join(destPath, relativeDir, file.name);
+      }
+    }
+    return join(destPath, file.name);
+  };
+
+  /** How many files in `source` have the name of an existing one in `target`. */
+  const countReplacedFiles = async (
+    source: string,
+    target: string,
+  ): Promise<number> => {
+    const existing = new Map(
+      (await getDirectoryContents(target)).map((e) => [e.name, e]),
+    );
+    let count = 0;
+    for (const child of await getDirectoryContents(source)) {
+      const match = existing.get(child.name);
+      if (!match) continue;
+      count +=
+        child.isDirectory && match.isDirectory
+          ? await countReplacedFiles(child.path, match.path)
+          : 1;
+    }
+    return count;
+  };
+
+  const findConflicts = async (files: FileEntry[]): Promise<Conflict[]> => {
+    const conflicts: Conflict[] = [];
+    const claimed = new Set<string>();
+    for (const file of files) {
+      if (cancelRef.current) break;
+      const target = await getTargetPath(file);
+      const withSelection = claimed.has(target);
+      claimed.add(target);
+      // An item copied onto itself is simply duplicated
+      if (target === file.path) continue;
+      if (!withSelection && !(await exists(target))) continue;
+      conflicts.push({
+        path: file.path,
+        name: file.name,
+        isDirectory: file.isDirectory,
+        filesReplaced:
+          file.isDirectory && !withSelection
+            ? await countReplacedFiles(file.path, target).catch(() => null)
+            : 0,
+        withSelection,
+      });
+    }
+    return conflicts;
   };
 
   const executeOperation = async (type: "copy" | "move") => {
@@ -403,6 +423,7 @@ export const FileCopy = () => {
     setIsProcessing(true);
     setProgress(0);
     setStatus("Starting...");
+    setResult(null);
     cancelRef.current = false;
 
     // Use a list to track paths we've processed (folders) to avoid processing their children again
@@ -440,6 +461,34 @@ export const FileCopy = () => {
       }
     }
 
+    let decisions: ConflictDecisions = new Map();
+    if (conflictResolution === "ask") {
+      setStatus("Checking for existing items...");
+      let answer: ConflictDecisions | null = decisions;
+      try {
+        const conflicts = await findConflicts(uniqueOperations);
+        if (conflicts.length > 0 && !cancelRef.current) {
+          answer = await new Promise<ConflictDecisions | null>((resolve) =>
+            setConflictPrompt({ type, conflicts, resolve }),
+          );
+          setConflictPrompt(null);
+        }
+      } catch (e) {
+        toast({
+          title: "Could not check the destination",
+          description: e instanceof Error ? e.message : String(e),
+          variant: "destructive",
+        });
+        answer = null;
+      }
+      if (!answer || cancelRef.current) {
+        setStatus("");
+        setIsProcessing(false);
+        return;
+      }
+      decisions = answer;
+    }
+
     const total = uniqueOperations.length;
     let completed = 0;
     let successful = 0;
@@ -447,6 +496,8 @@ export const FileCopy = () => {
     let skipped = 0;
 
     const operationLogs: OperationLogEntry[] = [];
+    const donePaths: string[] = [];
+    const skippedPaths: string[] = [];
 
     const operation: OperationHistory = {
       type,
@@ -479,6 +530,10 @@ export const FileCopy = () => {
           const childTarget = await join(targetPath, child.name);
           await processEntry(child.path, childTarget, isMove);
         }
+        if (isMove) {
+          // Only removes the folder if it is empty: hidden files are not listed
+          await remove(entryPath).catch(() => {});
+        }
       } else {
         if (isMove) {
           await moveFile(entryPath, targetPath);
@@ -489,65 +544,60 @@ export const FileCopy = () => {
     };
 
     for (const file of uniqueOperations) {
-      if (cancelRef.current) {
-        setStatus("Operation cancelled");
-        break;
-      }
+      if (cancelRef.current) break;
 
       try {
         setStatus(`${type === "copy" ? "Copying" : "Moving"} ${file.name}...`);
 
-        let targetPath: string;
-        // Logic for preserve structure
-        if (preserveStructure && file.path.startsWith(currentPath)) {
-          // Preserve relative directory structure
-          const relativePath = file.path.substring(currentPath.length + 1);
-          const relativeDir = await dirname(relativePath);
-          if (relativeDir && relativeDir !== "." && relativeDir !== "") {
-            const targetDir = await join(destPath, relativeDir);
-            try {
-              await mkdir(targetDir, { recursive: true });
-            } catch (e) {
-              /* ignore */
-            }
-            targetPath = await join(targetDir, await basename(file.path));
-          } else {
-            targetPath = await join(destPath, file.name);
-          }
-        } else {
-          targetPath = await join(destPath, file.name);
+        let targetPath = await getTargetPath(file);
+        const targetDir = await dirname(targetPath);
+        if (
+          file.isDirectory &&
+          (targetDir === file.path ||
+            targetDir.startsWith(`${file.path}/`) ||
+            targetDir.startsWith(`${file.path}\\`))
+        ) {
+          throw new Error(`Cannot ${type} a folder into itself`);
         }
+        await mkdir(targetDir, { recursive: true });
 
         // Check for conflicts
         const fileExists = await exists(targetPath);
         if (fileExists) {
-          if (conflictResolution === "skip") {
+          // Without an answer for this item, keep both: that never loses anything
+          const resolution =
+            conflictResolution === "ask"
+              ? (decisions.get(file.path) ?? "rename")
+              : conflictResolution;
+          // Replacing a file with itself would empty it, and moving it is a no-op
+          const isSameItem =
+            targetPath === file.path &&
+            (type === "move" || resolution === "overwrite");
+          if (isSameItem || resolution === "skip") {
             skipped++;
+            skippedPaths.push(file.path);
             operationLogs.push({
               id: `${Date.now()}-${completed}`,
               fileName: file.name,
               status: "skipped",
-              message: "File already exists, skipped",
+              message: isSameItem
+                ? "Already in this folder, skipped"
+                : "File already exists, skipped",
               timestamp: new Date(),
             });
             completed++;
             setProgress((completed / total) * 100);
             continue;
-          } else if (conflictResolution === "rename") {
-            const ext = file.extension || "";
-            targetPath = await generateUniquePath(destPath, file.name, ext);
+          } else if (resolution === "rename") {
+            targetPath = await generateUniquePath(
+              targetDir,
+              file.name,
+              file.isDirectory,
+            );
           }
         }
 
         if (type === "move") {
-          // Ensure target directory exists
-          const targetDir = await dirname(targetPath);
-          try {
-            await mkdir(targetDir, { recursive: true });
-          } catch (e) {
-            /* ignore */
-          }
-
           // Try atomic move first
           try {
             await moveFile(file.path, targetPath);
@@ -569,6 +619,7 @@ export const FileCopy = () => {
         }
 
         successful++;
+        donePaths.push(file.path);
         operationLogs.push({
           id: `${Date.now()}-${completed}`,
           fileName: file.name,
@@ -609,17 +660,37 @@ export const FileCopy = () => {
     setOperationHistory((prev) => [operation, ...prev].slice(0, 20));
     setCurrentOperation(null);
 
-    // Final Status
-    if (cancelRef.current) {
-      setStatus("Operation cancelled");
-    } else {
-      setStatus("Complete");
-    }
-
+    const cancelled = completed < total;
+    setResult({
+      type,
+      total,
+      successful,
+      failed,
+      skipped,
+      cancelled,
+      failures: operationLogs
+        .filter((log) => log.status === "error")
+        .map((log) => ({ name: log.fileName, message: log.message })),
+    });
+    setStatus("");
     setIsProcessing(false);
 
-    if (type === "move" && !cancelRef.current) {
-      setSelectedFiles(new Map());
+    // Leave only unfinished items selected, so repeating the action retries them
+    // without making second copies. A clean copy keeps its selection.
+    if (type === "move" || failed > 0 || cancelled) {
+      const finished = type === "move" ? donePaths : [...donePaths, ...skippedPaths];
+      const isFinished = (path: string) =>
+        finished.some(
+          (done) =>
+            path === done ||
+            path.startsWith(`${done}/`) ||
+            path.startsWith(`${done}\\`),
+        );
+      setSelectedFiles(
+        (prev) => new Map([...prev].filter(([, f]) => !isFinished(f.path))),
+      );
+    }
+    if (type === "move" && successful > 0) {
       setTreeKey((prev) => prev + 1); // Refresh tree
     }
   };
@@ -641,7 +712,7 @@ export const FileCopy = () => {
   /**
    * Compute operation statistics for the right panel display.
    * Shows live stats during processing (from currentOperation),
-   * or final stats after the last completed operation.
+   * or final stats after the last operation.
    */
   const operationStats = currentOperation
     ? {
@@ -650,15 +721,7 @@ export const FileCopy = () => {
         failed: currentOperation.failed,
         skipped: currentOperation.skipped,
       }
-    : operationHistory.length > 0 &&
-        (status === "Complete" || status.includes("cancel"))
-      ? {
-          total: operationHistory[0].totalFiles,
-          successful: operationHistory[0].successful,
-          failed: operationHistory[0].failed,
-          skipped: operationHistory[0].skipped,
-        }
-      : null;
+    : result;
 
   return (
     <div className="h-full flex flex-col bg-background text-foreground animate-in fade-in duration-300">
@@ -682,6 +745,7 @@ export const FileCopy = () => {
               setSearchTerm("");
               setActiveFilters([]);
               setStatus("");
+              setResult(null);
             }}
             className="text-xs gap-2 text-muted-foreground hover:text-foreground"
           >
@@ -740,8 +804,7 @@ export const FileCopy = () => {
                 filterMode={filterMode}
                 searchTerm={searchTerm}
                 excludeTemp={excludeTemp}
-                lastClickedIndex={lastClickedIndex}
-                onItemClick={handleItemClick}
+                onSelectRange={handleSelectRange}
                 rows={rows}
                 toggleExpand={toggleExpand}
                 rootLoading={rootLoading}
@@ -773,7 +836,7 @@ export const FileCopy = () => {
         </div>
 
         {/* ── Right Panel: Destination & Preview ── */}
-        <div className="w-[420px] border-l flex flex-col bg-slate-50/50 dark:bg-slate-900/50 relative">
+        <div className="w-[min(420px,50%)] shrink-0 border-l flex flex-col bg-slate-50/50 dark:bg-slate-900/50 relative">
           {/* Destination controls, options, action buttons, progress, and stats */}
           <div className="shrink-0 overflow-y-auto">
             <OperationControls
@@ -788,6 +851,7 @@ export const FileCopy = () => {
               isProcessing={isProcessing}
               progress={progress}
               status={status}
+              result={result}
               conflictResolution={conflictResolution}
               onConflictResolutionChange={setConflictResolution}
               preserveStructure={preserveStructure}
@@ -806,6 +870,7 @@ export const FileCopy = () => {
                 <div className="p-4 border-b sticky top-0 bg-background/95 backdrop-blur z-10 flex items-center justify-between">
                   <h3 className="font-semibold text-sm">Operation History</h3>
                   <Button
+                    aria-label="Close history"
                     variant="ghost"
                     size="icon"
                     onClick={() => setShowHistory(false)}
@@ -820,7 +885,9 @@ export const FileCopy = () => {
                       <CardHeader className="pb-2 p-3">
                         <CardTitle className="text-sm flex items-center justify-between">
                           <span className="capitalize font-semibold flex items-center gap-2">
-                            {op.type === "copy" ? (
+                            {op.failed > 0 ? (
+                              <AlertTriangle className="h-4 w-4 text-red-500" />
+                            ) : op.type === "copy" ? (
                               <CheckCircle className="h-4 w-4 text-blue-500" />
                             ) : (
                               <CheckCircle className="h-4 w-4 text-orange-500" />
@@ -865,6 +932,14 @@ export const FileCopy = () => {
           </div>
         </div>
       </div>
+
+      {conflictPrompt && (
+        <ConflictDialog
+          type={conflictPrompt.type}
+          conflicts={conflictPrompt.conflicts}
+          onDecide={conflictPrompt.resolve}
+        />
+      )}
     </div>
   );
 };

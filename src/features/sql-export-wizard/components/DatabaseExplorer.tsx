@@ -154,7 +154,7 @@ export function DatabaseExplorer({
               type="button"
               onClick={() => setSearchQuery("")}
               aria-label="Clear filter"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="inline-flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -246,7 +246,7 @@ export function DatabaseExplorer({
                                   ? `Collapse ${table.name}`
                                   : `Expand ${table.name}`
                               }
-                              className="p-0.5 text-muted-foreground hover:text-foreground shrink-0"
+                              className="inline-flex items-center justify-center p-0.5 text-muted-foreground hover:text-foreground shrink-0"
                             >
                               {isTableExpanded ? (
                                 <ChevronDown className="h-3 w-3" />

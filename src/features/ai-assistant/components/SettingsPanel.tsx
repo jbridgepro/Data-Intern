@@ -4,6 +4,7 @@
  * Component for AI Assistant settings and configuration.
  */
 
+import { confirmDelete } from "@/components/ui/confirm";
 import { useState, useEffect } from "react";
 import {
   X,
@@ -272,7 +273,14 @@ export const SettingsPanel = ({
   }, []);
 
   // Handle clearing history
-  const handleClearOperationHistory = () => {
+  const handleClearOperationHistory = async () => {
+    const confirmed = await confirmDelete({
+      title: "Clear operation history?",
+      description:
+        "All recorded operations are deleted, so earlier changes can no longer be undone.",
+      confirmLabel: "Clear History",
+    });
+    if (!confirmed) return;
     operationHistory.clearHistory();
     setHistoryStats({ undoCount: 0, redoCount: 0, total: 0 });
   };
@@ -308,7 +316,13 @@ export const SettingsPanel = ({
   }, []);
 
   // Handle clearing audit logs
-  const handleClearAuditLogs = () => {
+  const handleClearAuditLogs = async () => {
+    const confirmed = await confirmDelete({
+      title: "Clear audit logs?",
+      description: "All log entries are deleted. This cannot be undone.",
+      confirmLabel: "Clear Logs",
+    });
+    if (!confirmed) return;
     auditLogger.clearLogs();
     setAuditStats({ totalEntries: 0, errorCount: 0, successRate: 100 });
   };
@@ -507,7 +521,7 @@ export const SettingsPanel = ({
             <CardTitle className="text-lg">Settings</CardTitle>
             <CardDescription>Configure AI Assistant behavior</CardDescription>
           </div>
-          <Button variant="ghost" size="sm" onClick={onClose}>
+          <Button aria-label="Close settings" variant="ghost" size="sm" onClick={onClose}>
             <X className="h-4 w-4" />
           </Button>
         </CardHeader>
@@ -631,6 +645,7 @@ export const SettingsPanel = ({
                             placeholder="sk-or-v1-..."
                           />
                           <Button
+                            aria-label={showOpenRouterKey ? "Hide API key" : "Show API key"}
                             type="button"
                             variant="ghost"
                             size="sm"
@@ -650,14 +665,9 @@ export const SettingsPanel = ({
                           variant="outline"
                           size="sm"
                           onClick={handleValidateOpenRouterKey}
-                          disabled={
-                            isValidatingOpenRouterKey ||
-                            !settings.openRouter?.apiKey
-                          }
+                          loading={isValidatingOpenRouterKey} disabled={!settings.openRouter?.apiKey}
                         >
-                          {isValidatingOpenRouterKey ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : openRouterApiKeyValid === true ? (
+                          {openRouterApiKeyValid === true ? (
                             <CheckCircle2 className="h-4 w-4 text-green-500" />
                           ) : openRouterApiKeyValid === false ? (
                             <XCircle className="h-4 w-4 text-red-500" />
@@ -724,7 +734,7 @@ export const SettingsPanel = ({
                           updateOpenRouterSettings({ model: value })
                         }
                       >
-                        <SelectTrigger className="mt-1">
+                        <SelectTrigger aria-label="Model" className="mt-1">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -1732,7 +1742,7 @@ export const SettingsPanel = ({
                               ) || !tool.canDisable
                             }
                           >
-                            <SelectTrigger className="h-7 w-24 text-xs">
+                            <SelectTrigger aria-label={`Approval for ${tool.displayName}`} className="h-7 w-24 text-xs">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -2083,7 +2093,7 @@ export const SettingsPanel = ({
                         )
                       }
                     >
-                      <SelectTrigger className="mt-1">
+                      <SelectTrigger aria-label="Minimum log level" className="mt-1">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -2537,6 +2547,7 @@ export const SettingsPanel = ({
                 <div className="space-y-3">
                   <div className="flex gap-2">
                     <Input
+                      aria-label="Folder to exclude"
                       value={newExclusion}
                       onChange={(e) => setNewExclusion(e.target.value)}
                       placeholder="/path/to/exclude"
@@ -2549,6 +2560,7 @@ export const SettingsPanel = ({
                       }}
                     />
                     <Button
+                      aria-label="Add excluded folder"
                       variant="outline"
                       size="icon"
                       onClick={addExclusion}
@@ -2572,6 +2584,7 @@ export const SettingsPanel = ({
                       >
                         {path}
                         <Button
+                          aria-label={`Stop excluding ${path}`}
                           variant="ghost"
                           size="icon"
                           className="h-4 w-4 rounded-full hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-900/40"
@@ -2672,20 +2685,11 @@ export const SettingsPanel = ({
                             variant="outline"
                             size="sm"
                             onClick={handleTestConnection}
-                            disabled={!settings.apiKey || isTestingKey}
+                            loading={isTestingKey} disabled={!settings.apiKey}
                             className="flex-1"
                           >
-                            {isTestingKey ? (
-                              <>
-                                <Loader2 className="h-3 w-3 mr-2 animate-spin" />
-                                Testing...
-                              </>
-                            ) : (
-                              <>
-                                <Key className="h-3 w-3 mr-2" />
+                            <Key className="h-3 w-3 mr-2" />
                                 Test Key
-                              </>
-                            )}
                           </Button>
                         </div>
                         {keyTestResult && (
@@ -2739,20 +2743,11 @@ export const SettingsPanel = ({
                           variant="outline"
                           size="sm"
                           onClick={handleTestConnection}
-                          disabled={isTestingKey}
+                          loading={isTestingKey}
                           className="flex-1"
                         >
-                          {isTestingKey ? (
-                            <>
-                              <Loader2 className="h-3 w-3 mr-2 animate-spin" />
-                              Testing...
-                            </>
-                          ) : (
-                            <>
-                              <Server className="h-3 w-3 mr-2" />
+                          <Server className="h-3 w-3 mr-2" />
                               Test Connection
-                            </>
-                          )}
                         </Button>
                       </div>
                       {keyTestResult && (

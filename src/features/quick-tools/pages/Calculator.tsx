@@ -327,7 +327,7 @@ const StandardCalculator = () => {
   }, [copyStatus]);
 
   const btnBase =
-    'h-12 rounded-xl text-lg font-medium transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400';
+    'h-12 rounded-xl text-lg font-medium transition active:scale-95';
   const numBtn =
     `${btnBase} bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700`;
   const opBtn =
@@ -434,7 +434,7 @@ const StandardCalculator = () => {
                     event.stopPropagation();
                     copyToClipboard(item.result);
                   }}
-                  className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="inline-flex items-center justify-center p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
                   aria-label="Copy result"
                 >
                   <Copy className="h-3.5 w-3.5" />
@@ -495,15 +495,15 @@ const InsuranceCalculator = () => {
       <div className="grid gap-4">
         <div>
           <label className="block text-sm font-medium mb-1">Incurred Losses (USD)</label>
-          <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={incurredLosses} onChange={e => setIncurredLosses(Number(e.target.value))} />
+          <input aria-label="Incurred losses in dollars" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={incurredLosses} onChange={e => setIncurredLosses(Number(e.target.value))} />
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">Loss Adjustment Expenses (USD)</label>
-          <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={adjustmentExpenses} onChange={e => setAdjustmentExpenses(Number(e.target.value))} />
+          <input aria-label="Loss adjustment expenses in dollars" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={adjustmentExpenses} onChange={e => setAdjustmentExpenses(Number(e.target.value))} />
         </div>
         <div>
           <label className="block text-sm font-medium mb-1">Earned Premium (USD)</label>
-          <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={earnedPremium} onChange={e => setEarnedPremium(Number(e.target.value))} />
+          <input aria-label="Earned premium in dollars" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={earnedPremium} onChange={e => setEarnedPremium(Number(e.target.value))} />
         </div>
         <div className="flex items-center justify-between">
           <label className="inline-flex items-center gap-2 text-xs text-slate-500">
@@ -594,15 +594,15 @@ const EngineeringCalculator = () => {
         <div className="grid grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Voltage (V)</label>
-            <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" placeholder="Volts" value={voltage} onChange={e => setVoltage(e.target.value)} />
+            <input aria-label="Voltage in volts" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" placeholder="Volts" value={voltage} onChange={e => setVoltage(e.target.value)} />
           </div>
           <div>
             <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Current (A)</label>
-            <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" placeholder="Amps" value={current} onChange={e => setCurrent(e.target.value)} />
+            <input aria-label="Current in amps" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" placeholder="Amps" value={current} onChange={e => setCurrent(e.target.value)} />
           </div>
           <div>
             <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Resistance (Ohm)</label>
-            <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" placeholder="Ohms" value={resistance} onChange={e => setResistance(e.target.value)} />
+            <input aria-label="Resistance in ohms" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" placeholder="Ohms" value={resistance} onChange={e => setResistance(e.target.value)} />
           </div>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -672,16 +672,16 @@ const FinanceCalculator = () => {
       <div className="grid gap-4">
         <div>
           <label className="block text-sm font-medium mb-1">Loan Amount (USD)</label>
-          <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={principal} onChange={e => setPrincipal(Number(e.target.value))} />
+          <input aria-label="Loan amount in dollars" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={principal} onChange={e => setPrincipal(Number(e.target.value))} />
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium mb-1">Interest Rate (APR %)</label>
-            <input type="number" step="0.1" className="w-full p-2 border border-input rounded bg-background text-foreground" value={rate} onChange={e => setRate(Number(e.target.value))} />
+            <input aria-label="Interest rate, APR percent" type="number" step="0.1" className="w-full p-2 border border-input rounded bg-background text-foreground" value={rate} onChange={e => setRate(Number(e.target.value))} />
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Term (Years)</label>
-            <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={years} onChange={e => setYears(Number(e.target.value))} />
+            <input aria-label="Term in years" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={years} onChange={e => setYears(Number(e.target.value))} />
           </div>
         </div>
         <div className="flex items-center justify-between">
@@ -781,11 +781,11 @@ const ScienceCalculator = () => {
         <div className="flex gap-4 items-end">
              <div className="flex-1">
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Weight (kg)</label>
-                <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={weight} onChange={e => setWeight(Number(e.target.value))} />
+                <input aria-label="Weight in kg" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={weight} onChange={e => setWeight(Number(e.target.value))} />
             </div>
              <div className="flex-1">
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Dosage (mg per kg)</label>
-                <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={dosage} onChange={e => setDosage(Number(e.target.value))} />
+                <input aria-label="Dosage in mg per kg" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={dosage} onChange={e => setDosage(Number(e.target.value))} />
             </div>
             <button onClick={calculateDosage} className="bg-teal-600 text-white px-4 py-2 rounded hover:bg-teal-700 h-[42px]">Calc</button>
         </div>
@@ -803,10 +803,10 @@ const ScienceCalculator = () => {
         <h3 className="text-lg font-semibold flex items-center gap-2 mb-4"><FlaskConical className="h-5 w-5" /> Dilution (C1V1 = C2V2)</h3>
         <p className="text-sm text-slate-500 mb-4">Leave one field empty to calculate it.</p>
         <div className="grid grid-cols-2 gap-4">
-             <div><label className="text-xs">C1 (Initial concentration)</label><input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={c1 || ''} onChange={e => setC1(Number(e.target.value))} /></div>
-             <div><label className="text-xs">V1 (Initial volume)</label><input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={v1 || ''} onChange={e => setV1(Number(e.target.value))} /></div>
-             <div><label className="text-xs">C2 (Final concentration)</label><input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={c2 || ''} onChange={e => setC2(Number(e.target.value))} /></div>
-             <div><label className="text-xs">V2 (Final volume)</label><input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={v2 || ''} onChange={e => setV2(Number(e.target.value))} /></div>
+             <div><label className="text-xs">C1 (Initial concentration)</label><input aria-label="C1, initial concentration" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={c1 || ''} onChange={e => setC1(Number(e.target.value))} /></div>
+             <div><label className="text-xs">V1 (Initial volume)</label><input aria-label="V1, initial volume" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={v1 || ''} onChange={e => setV1(Number(e.target.value))} /></div>
+             <div><label className="text-xs">C2 (Final concentration)</label><input aria-label="C2, final concentration" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={c2 || ''} onChange={e => setC2(Number(e.target.value))} /></div>
+             <div><label className="text-xs">V2 (Final volume)</label><input aria-label="V2, final volume" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={v2 || ''} onChange={e => setV2(Number(e.target.value))} /></div>
         </div>
          <div className="mt-4 flex items-center justify-between">
           <label className="inline-flex items-center gap-2 text-xs text-slate-500">
@@ -915,7 +915,7 @@ const TradesCalculator = () => {
                  <div className="flex gap-4">
                      <div>
                         <label className="block text-xs font-bold uppercase text-slate-500">Square Footage (sq ft)</label>
-                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={sqFootage || ''} onChange={e => setSqFootage(Number(e.target.value))} />
+                        <input aria-label="Square footage" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={sqFootage || ''} onChange={e => setSqFootage(Number(e.target.value))} />
                      </div>
                      <div className="flex items-end">
                         <button onClick={calcBtu} className="bg-sky-600 text-white px-4 py-2 rounded h-[42px]">Estimate BTU</button>
@@ -1008,19 +1008,19 @@ const PropertyAssessmentCalculator = () => {
                 <div className="grid grid-cols-2 gap-4 mb-4">
                     <div>
                         <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Market Value (USD)</label>
-                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={marketValue} onChange={e => setMarketValue(Number(e.target.value))} />
+                        <input aria-label="Market value in dollars" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={marketValue} onChange={e => setMarketValue(Number(e.target.value))} />
                     </div>
                     <div>
                         <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Assessment Ratio (%)</label>
-                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={assessmentRatio} onChange={e => setAssessmentRatio(Number(e.target.value))} />
+                        <input aria-label="Assessment ratio percent" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={assessmentRatio} onChange={e => setAssessmentRatio(Number(e.target.value))} />
                     </div>
                     <div>
                         <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Exemptions (USD)</label>
-                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={exemption} onChange={e => setExemption(Number(e.target.value))} />
+                        <input aria-label="Exemptions in dollars" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={exemption} onChange={e => setExemption(Number(e.target.value))} />
                     </div>
                     <div>
                         <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Millage Rate (per $1,000)</label>
-                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={millageRate} onChange={e => setMillageRate(Number(e.target.value))} />
+                        <input aria-label="Millage rate per $1,000" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={millageRate} onChange={e => setMillageRate(Number(e.target.value))} />
                     </div>
                 </div>
                 <div className="flex items-center justify-between mb-4">
@@ -1050,11 +1050,11 @@ const PropertyAssessmentCalculator = () => {
                  <div className="grid grid-cols-2 gap-4 mb-4">
                      <div>
                         <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Net Operating Income (USD/yr)</label>
-                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={noi} onChange={e => setNoi(Number(e.target.value))} />
+                        <input aria-label="Net operating income per year" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={noi} onChange={e => setNoi(Number(e.target.value))} />
                      </div>
                      <div>
                         <label className="block text-xs font-bold uppercase text-slate-500 mb-1">Property Value (USD)</label>
-                        <input type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={propertyValue} onChange={e => setPropertyValue(Number(e.target.value))} />
+                        <input aria-label="Property value in dollars" type="number" className="w-full p-2 border border-input rounded bg-background text-foreground" value={propertyValue} onChange={e => setPropertyValue(Number(e.target.value))} />
                      </div>
                  </div>
                  <div className="flex items-center justify-between">

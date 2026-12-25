@@ -955,7 +955,7 @@ export const SqlFormatter: React.FC = () => {
           <button
             onClick={() => setMode("builder")}
             className={cn(
-              "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all",
+              "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition",
               mode === "builder"
                 ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm"
                 : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200",
@@ -967,7 +967,7 @@ export const SqlFormatter: React.FC = () => {
           <button
             onClick={() => setMode("formatter")}
             className={cn(
-              "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all",
+              "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition",
               mode === "formatter"
                 ? "bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm"
                 : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200",
@@ -1031,10 +1031,11 @@ export const SqlFormatter: React.FC = () => {
                 Input
               </div>
               <textarea
+                aria-label="SQL input"
                 value={rawInput}
                 onChange={(e) => setRawInput(e.target.value)}
                 placeholder="Paste or type SQL here..."
-                className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 font-mono text-sm leading-relaxed text-slate-800 dark:text-slate-200 focus:outline-none"
+                className="flex-1 min-h-0 w-full resize-none bg-transparent p-3 font-mono text-sm leading-relaxed text-slate-800 dark:text-slate-200"
                 spellCheck={false}
               />
             </div>
@@ -1076,7 +1077,7 @@ export const SqlFormatter: React.FC = () => {
               value={dialect}
               onValueChange={(v) => setDialect(v as SqlDialect)}
             >
-              <SelectTrigger className="w-[120px] h-7 text-xs">
+              <SelectTrigger aria-label="SQL dialect" className="w-[120px] h-7 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1171,7 +1172,7 @@ export const SqlFormatter: React.FC = () => {
                 onValueChange={setActiveConnectionId}
                 disabled={!connections.length}
               >
-                <SelectTrigger className="w-[160px] h-7 text-xs">
+                <SelectTrigger aria-label="Connection" className="w-[160px] h-7 text-xs">
                   <SelectValue
                     placeholder={
                       connections.length ? "Connection" : "No connections"
@@ -1187,6 +1188,7 @@ export const SqlFormatter: React.FC = () => {
                 </SelectContent>
               </Select>
               <Input
+                aria-label="Database"
                 className="h-7 text-xs w-[120px]"
                 value={databaseOverride}
                 onChange={(e) => setDatabaseOverride(e.target.value)}
@@ -1197,15 +1199,12 @@ export const SqlFormatter: React.FC = () => {
                 size="sm"
                 className="h-7 text-xs"
                 onClick={loadSchema}
-                disabled={schemaLoading || !activeConnection}
+                loading={schemaLoading} disabled={!activeConnection}
               >
                 <RefreshCw
-                  className={cn(
-                    "h-3 w-3 mr-1",
-                    schemaLoading && "animate-spin",
-                  )}
+                  className="h-3 w-3 mr-1"
                 />
-                {schemaLoading ? "Loading" : "Schema"}
+                Schema
               </Button>
               <Button
                 variant="outline"
@@ -1267,6 +1266,7 @@ export const SqlFormatter: React.FC = () => {
                             }
                           />
                           <Input
+                            aria-label="Select columns"
                             value={selectDraft ?? blocks.select.join(", ")}
                             onChange={(e) => {
                               setSelectDraft(e.target.value);
@@ -1289,6 +1289,7 @@ export const SqlFormatter: React.FC = () => {
                         <>
                           <BlockHeader id="from" />
                           <Input
+                            aria-label="From table"
                             value={blocks.from}
                             onChange={(e) =>
                               updateBlocks((p) => ({
@@ -1377,6 +1378,7 @@ export const SqlFormatter: React.FC = () => {
                                 ))}
                               </select>
                               <Input
+                                aria-label="Join table"
                                 className="h-7 text-[11px] flex-1 min-w-0"
                                 value={join.table}
                                 onChange={(e) =>
@@ -1396,6 +1398,7 @@ export const SqlFormatter: React.FC = () => {
                                 ON
                               </span>
                               <Input
+                                aria-label="Join condition"
                                 className="h-7 text-[11px] flex-2 min-w-0"
                                 value={join.on}
                                 onChange={(e) =>
@@ -1510,6 +1513,7 @@ export const SqlFormatter: React.FC = () => {
                                 </span>
                               )}
                               <Input
+                                aria-label="Condition column"
                                 className="h-7 text-[11px] flex-1 min-w-0"
                                 value={cond.field}
                                 onChange={(e) =>
@@ -1560,6 +1564,7 @@ export const SqlFormatter: React.FC = () => {
                                 ))}
                               </select>
                               <Input
+                                aria-label="Condition value"
                                 className="h-7 text-[11px] flex-1 min-w-0"
                                 value={cond.value}
                                 onChange={(e) =>
@@ -1601,6 +1606,7 @@ export const SqlFormatter: React.FC = () => {
                           <BlockHeader id="group" />
                           <div className="grid grid-cols-2 gap-2">
                             <Input
+                              aria-label="Group by columns"
                               value={blocks.groupBy.join(", ")}
                               onChange={(e) =>
                                 updateBlocks((p) => ({
@@ -1615,6 +1621,7 @@ export const SqlFormatter: React.FC = () => {
                               className="h-8 text-xs"
                             />
                             <Input
+                              aria-label="Having condition"
                               value={blocks.having}
                               onChange={(e) =>
                                 updateBlocks((p) => ({
@@ -1671,6 +1678,7 @@ export const SqlFormatter: React.FC = () => {
                             >
                               <GripVertical className="h-3.5 w-3.5 text-slate-400 cursor-grab shrink-0" />
                               <Input
+                                aria-label="Order by column"
                                 className="h-7 text-[11px] flex-1 min-w-0"
                                 value={order.field}
                                 onChange={(e) =>
@@ -1731,6 +1739,7 @@ export const SqlFormatter: React.FC = () => {
                               {dialect === "sqlserver" ? "TOP" : "LIMIT"}
                             </Label>
                             <Input
+                              aria-label="Row limit"
                               value={blocks.limit}
                               onChange={(e) =>
                                 updateBlocks((p) => ({
@@ -1796,14 +1805,15 @@ export const SqlFormatter: React.FC = () => {
                       size="sm"
                       variant="outline"
                       className="h-6 text-[11px]"
-                      disabled={aiLoading}
+                      loading={aiLoading}
                       onClick={() => runAiGeneration(naturalLanguage, true)}
                     >
-                      {aiLoading ? "Generating…" : "Generate"}
+                      Generate
                     </Button>
                   </div>
                 </div>
                 <Textarea
+                  aria-label="Describe the query"
                   value={naturalLanguage}
                   onChange={(e) => setNaturalLanguage(e.target.value)}
                   placeholder="e.g. Show id and name from users where status is active, order by name, limit 20"

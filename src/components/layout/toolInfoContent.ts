@@ -16,7 +16,7 @@ export const folderCreationInfo: ToolInfoContentType = {
     "Pick a creation mode: use a pattern (e.g. “Project” with numbers) or paste a list of names.",
     "Adjust options like numbering, date prefixes, or subfolder names as needed.",
     "Check the live preview and edit any name by clicking it.",
-    "Click “Create Folders” to create everything in one go.",
+    "Click “Create Folders” to create everything in one go. Cancel or Escape stops after the current folder.",
   ],
   examples: [
     "Batch create “Project-01”, “Project-02”, … up to “Project-10”.",
@@ -35,7 +35,7 @@ export const fileCreationInfo: ToolInfoContentType = {
     "For Map mode: Pick destination mode (Manual, Pattern Main Folders, or Pattern Subfolders).",
     "Add files and assign each to a folder. Use propagation to apply to matching folders.",
     "Review the propagation preview and uncheck any targets to exclude.",
-    "Click the create button to generate all files atomically.",
+    "Click “Generate Files” to create them. Cancel or Escape stops after the current file.",
   ],
   examples: [
     "Create “notes_001.txt” through “notes_050.txt” for a course.",
@@ -50,6 +50,7 @@ export const fileCopyInfo: ToolInfoContentType = {
     "Copy or move files and folders from one place to another. You can select by extension, filter by name, and choose what to do when a file with the same name already exists.",
   steps: [
     "Select the source folder in the tree and pick the files or folders you want.",
+    "With the keyboard: arrow keys move and open folders, Space selects, Shift+arrows select a range, Ctrl/Cmd+A selects everything shown.",
     "Choose a destination folder (recent and favorite paths are available).",
     "Optionally turn on “Preserve structure” to keep subfolders as they are.",
     "Set how to handle conflicts: overwrite, skip, or rename.",
@@ -70,6 +71,7 @@ export const fileMapperInfo: ToolInfoContentType = {
     "Enter or browse to the folder you want to map.",
     "Click “Generate” to scan the folder and build the map.",
     "Switch between views (e.g. tree, list, chart) using the style options.",
+    "In the tree and list, arrow keys move and open folders, Enter shows a file in its folder, and Shift+F10 or the “more” button lists the actions for a row.",
     "Use filters to include or exclude certain file types or names.",
     "Export the result as an image or file if you need to share or print it.",
   ],

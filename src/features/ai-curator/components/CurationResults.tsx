@@ -167,7 +167,7 @@ function FileCard({
                         const newTags = file.reasonTags.filter(t => t !== tag);
                         onUpdateTags(file.assetId, newTags);
                       }}
-                      className="hover:text-red-500 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 p-0.5 transition-colors"
+                      className="inline-flex items-center justify-center hover:text-red-500 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 p-0.5 transition-colors"
                       title={`Remove tag ${tag}`}
                     >
                       <X className="h-2.5 w-2.5" />
@@ -176,9 +176,10 @@ function FileCard({
                 ))}
                 <div className="flex items-center gap-1 ml-1">
                   <input
+                    aria-label="Add tag"
                     type="text"
                     placeholder="+ Add tag..."
-                    className="text-[10px] h-5 px-1.5 py-0.5 border rounded bg-background focus:outline-none focus:ring-1 focus:ring-blue-500 w-20"
+                    className="text-[10px] h-5 px-1.5 py-0.5 border rounded bg-background w-20"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -216,7 +217,7 @@ function FileCard({
                 <div className="flex items-center gap-1 ml-auto">
                   <button
                     onClick={() => onStaffDecision(file.assetId, 'accepted')}
-                    className={cn('p-1 rounded hover:bg-green-100 dark:hover:bg-green-900/30 transition-colors',
+                    className={cn('inline-flex items-center justify-center p-1 rounded hover:bg-green-100 dark:hover:bg-green-900/30 transition-colors',
                       file.staffDecision === 'accepted' ? 'text-green-600' : 'text-muted-foreground')}
                     title="Accept recommendation"
                   >
@@ -224,7 +225,7 @@ function FileCard({
                   </button>
                   <button
                     onClick={() => onStaffDecision(file.assetId, 'rejected')}
-                    className={cn('p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors',
+                    className={cn('inline-flex items-center justify-center p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors',
                       file.staffDecision === 'rejected' ? 'text-red-600' : 'text-muted-foreground')}
                     title="Reject recommendation"
                   >
@@ -232,7 +233,7 @@ function FileCard({
                   </button>
                   <button
                     onClick={() => onStaffDecision(file.assetId, 'modified')}
-                    className={cn('p-1 rounded hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-colors',
+                    className={cn('inline-flex items-center justify-center p-1 rounded hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-colors',
                       file.staffDecision === 'modified' ? 'text-blue-600' : 'text-muted-foreground')}
                     title="Mark as modified"
                   >
@@ -489,8 +490,8 @@ export function CurationResults({
           {run.status === 'ready_for_review' && (onApplyResults || onRerunSelected) && (
             <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
               {onApplyResults && (
-                <Button onClick={() => onApplyResults(run.allResults)} disabled={isApplying} size="sm">
-                  {isApplying ? <>Applying...</> : <><Copy className="h-4 w-4" /> Copy to Organized Folders</>}
+                <Button onClick={() => onApplyResults(run.allResults)} loading={isApplying} size="sm">
+                  <Copy className="h-4 w-4" /> Copy to Organized Folders
                 </Button>
               )}
               {isApplying && applyProgress && (
@@ -548,13 +549,14 @@ export function CurationResults({
           <div className="flex items-center gap-3 mb-3">
             <Filter className="h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Search files"
               placeholder="Search files..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               className="h-8 text-sm max-w-xs"
             />
             <Select value={filterFolder} onValueChange={setFilterFolder}>
-              <SelectTrigger className="h-8 text-sm w-40">
+              <SelectTrigger aria-label="Filter by folder" className="h-8 text-sm w-40">
                 <SelectValue placeholder="All folders" />
               </SelectTrigger>
               <SelectContent>
@@ -568,7 +570,7 @@ export function CurationResults({
               </SelectContent>
             </Select>
             <Select value={filterDecision} onValueChange={setFilterDecision}>
-              <SelectTrigger className="h-8 text-sm w-40">
+              <SelectTrigger aria-label="Filter by decision" className="h-8 text-sm w-40">
                 <SelectValue placeholder="All decisions" />
               </SelectTrigger>
               <SelectContent>

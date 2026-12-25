@@ -5,7 +5,7 @@
  * per-file folder mapping. Each entry has: file name, extension, destination folder.
  */
 
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Plus,
   Trash2,
@@ -17,6 +17,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Field, focusFirstInvalid } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FolderMappingSelector } from "./FolderMappingSelector";
@@ -65,6 +66,7 @@ export function MappedFileEntryForm({
   commonExtensions = DEFAULT_EXTENSIONS,
   disabled = false,
 }: MappedFileEntryFormProps) {
+  const addFormRef = useRef<HTMLDivElement>(null);
   const [newFileName, setNewFileName] = useState("");
   const [newExtension, setNewExtension] = useState("txt");
   const [newDestination, setNewDestination] = useState(rootPath || "");
@@ -87,6 +89,7 @@ export function MappedFileEntryForm({
         fileName: nameError || "",
         extension: extError || "",
       });
+      focusFirstInvalid(addFormRef.current);
       return;
     }
 
@@ -204,6 +207,7 @@ export function MappedFileEntryForm({
                       setEditingId(null);
                     }}
                     onCancel={() => setEditingId(null)}
+                    error={validationErrors[entry.id]}
                   />
                 ) : (
                   <>
@@ -275,36 +279,33 @@ export function MappedFileEntryForm({
       )}
 
       {/* Add new file */}
-      <div className="border-t pt-4 space-y-3">
+      <div ref={addFormRef} className="border-t pt-4 space-y-3">
         <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Add New File
         </Label>
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <Label className="text-[10px]">File Name</Label>
-            <Input
-              value={newFileName}
-              onChange={(e) => {
-                setNewFileName(e.target.value);
-                if (validationErrors.fileName)
+        <div className="grid grid-cols-2 gap-2 @max-xs:grid-cols-1">
+          <Field
+            label="File Name"
+            labelClassName="text-[10px]"
+            error={validationErrors.fileName}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                value={newFileName}
+                onChange={(e) => {
+                  setNewFileName(e.target.value);
                   setValidationErrors((p) => ({ ...p, fileName: "" }));
-              }}
-              placeholder="document"
-              className={cn(
-                "h-8 text-xs",
-                validationErrors.fileName && "border-destructive",
-              )}
-              disabled={disabled}
-            />
-            {validationErrors.fileName && (
-              <p className="text-[10px] text-destructive mt-0.5">
-                {validationErrors.fileName}
-              </p>
+                }}
+                placeholder="document"
+                className="h-8 text-xs"
+                disabled={disabled}
+              />
             )}
-          </div>
+          </Field>
           <div>
-            <Label className="text-[10px]">Extension</Label>
-            <select
+            <Label htmlFor="mapped-extension" className="text-[10px]">Extension</Label>
+            <select id="mapped-extension"
               value={newExtension}
               onChange={(e) => {
                 setNewExtension(e.target.value);
@@ -313,7 +314,6 @@ export function MappedFileEntryForm({
               }}
               className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
               disabled={disabled}
-              aria-label="File extension"
             >
               {commonExtensions.map((ext) => (
                 <option key={ext} value={ext}>
@@ -344,11 +344,11 @@ export function MappedFileEntryForm({
             type="button"
             size="sm"
             onClick={addEntry}
-            disabled={disabled || !rootPath || !newFileName.trim()}
+            disabled={disabled || !rootPath}
             className="flex-1"
           >
             <Plus className="h-3.5 w-3.5 mr-1" />
-            Add File
+            {rootPath ? "Add File" : "Choose a location first"}
           </Button>
           {entries.length > 0 && (
             <Button
@@ -376,6 +376,7 @@ interface EditFormProps {
   commonExtensions: string[];
   onSave: (updates: Partial<MappedFileEntry>) => void;
   onCancel: () => void;
+  error?: string;
 }
 
 function EditForm({
@@ -384,6 +385,7 @@ function EditForm({
   commonExtensions,
   onSave,
   onCancel,
+  error,
 }: EditFormProps) {
   const [fileName, setFileName] = useState(entry.fileName);
   const [extension, setExtension] = useState(entry.extension);
@@ -404,6 +406,9 @@ function EditForm({
         onChange={(e) => setFileName(e.target.value)}
         className="h-7 text-xs flex-1 min-w-[80px]"
         placeholder="File name"
+        aria-label="File name"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={`${entry.id}-error`}
       />
       <select
         value={extension}
@@ -445,6 +450,13 @@ function EditForm({
           <X className="h-3.5 w-3.5" />
         </Button>
       </div>
+      <p
+        id={`${entry.id}-error`}
+        role="alert"
+        className="w-full text-xs text-red-700 empty:hidden dark:text-red-400"
+      >
+        {error}
+      </p>
     </div>
   );
 }

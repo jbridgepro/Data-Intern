@@ -154,11 +154,11 @@ export const FolderForm = ({
     <div className="space-y-6">
       {/* ── Section 1: Target Location ── */}
       <section className="space-y-3">
-        <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <Label htmlFor="folder-location" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Location
         </Label>
         <div className="flex gap-2">
-          <Input
+          <Input id="folder-location"
             readOnly
             value={config.rootPath || ""}
             placeholder="Select destination folder..."
@@ -168,6 +168,7 @@ export const FolderForm = ({
             variant="outline"
             size="icon"
             onClick={handleSelectRoot}
+            aria-label="Choose location"
             disabled={isCreating}
           >
             <FolderOpen className="h-4 w-4" />
@@ -197,7 +198,7 @@ export const FolderForm = ({
                 })
               }
               className={cn(
-                "flex items-center justify-center gap-1.5 px-2 py-2 text-xs font-medium rounded-md transition-all",
+                "flex items-center justify-center gap-1.5 px-2 py-2 text-xs font-medium rounded-md transition",
                 config.creationMode === value ||
                   (!config.creationMode && value === "pattern")
                   ? "bg-background text-foreground shadow-sm"
@@ -219,16 +220,16 @@ export const FolderForm = ({
       {/* List Mode Input */}
       {config.creationMode === "list" && (
         <section className="space-y-2">
-          <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <Label htmlFor="folder-list" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Folder List
           </Label>
-          <textarea
+          <textarea id="folder-list"
             value={config.folderList}
             onChange={(e) =>
               setConfig({ ...config, folderList: e.target.value })
             }
             placeholder="Enter folder names, separated by newlines or commas..."
-            className="flex min-h-[200px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex min-h-[200px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
             disabled={isCreating}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === "ArrowUp") {
@@ -269,7 +270,7 @@ export const FolderForm = ({
                   Active
                 </span>
               )}
-              <CollapsibleTrigger>
+              <CollapsibleTrigger tabIndex={-1} aria-hidden="true">
                 <ChevronRight
                   className={cn(
                     "h-4 w-4 transition-transform text-muted-foreground",
@@ -283,10 +284,10 @@ export const FolderForm = ({
             <div className="p-4 border-t space-y-4">
               {/* Base Name & Count (Pattern mode only) */}
               {config.creationMode === "pattern" && (
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-4 @max-xs:grid-cols-1">
                   <div className="space-y-2">
-                    <Label className="text-xs">Base Name</Label>
-                    <Input
+                    <Label htmlFor="folder-base-name" className="text-xs">Base Name</Label>
+                    <Input id="folder-base-name"
                       value={config.baseName}
                       onChange={(e) =>
                         setConfig({ ...config, baseName: e.target.value })
@@ -308,7 +309,7 @@ export const FolderForm = ({
 
               {/* Separator */}
               <div className="space-y-2">
-                <Label className="text-xs">Separator</Label>
+                <Label htmlFor="folder-separator" className="text-xs">Separator</Label>
                 <Select
                   value={config.separator || "NONE"}
                   onValueChange={(v: string) =>
@@ -316,7 +317,7 @@ export const FolderForm = ({
                   }
                   disabled={isCreating}
                 >
-                  <SelectTrigger className="h-8 text-sm">
+                  <SelectTrigger id="folder-separator" className="h-8 text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -330,10 +331,10 @@ export const FolderForm = ({
               </div>
 
               {/* Custom Prefix & Suffix */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-4 @max-xs:grid-cols-1">
                 <div className="space-y-2">
-                  <Label className="text-xs">Custom Prefix</Label>
-                  <Input
+                  <Label htmlFor="folder-custom-prefix" className="text-xs">Custom Prefix</Label>
+                  <Input id="folder-custom-prefix"
                     value={config.customPrefix}
                     onChange={(e) =>
                       setConfig({ ...config, customPrefix: e.target.value })
@@ -344,8 +345,8 @@ export const FolderForm = ({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-xs">Custom Suffix</Label>
-                  <Input
+                  <Label htmlFor="folder-custom-suffix" className="text-xs">Custom Suffix</Label>
+                  <Input id="folder-custom-suffix"
                     value={config.customSuffix}
                     onChange={(e) =>
                       setConfig({ ...config, customSuffix: e.target.value })
@@ -378,7 +379,7 @@ export const FolderForm = ({
                   defined
                 </span>
               )}
-              <CollapsibleTrigger>
+              <CollapsibleTrigger tabIndex={-1} aria-hidden="true">
                 <ChevronRight
                   className={cn(
                     "h-4 w-4 transition-transform text-muted-foreground",
@@ -391,17 +392,17 @@ export const FolderForm = ({
           <CollapsibleContent>
             <div className="p-4 border-t space-y-4">
               <div className="space-y-2">
-                <Label className="text-[10px] text-muted-foreground">
-                  Comma or Newline Separated
+                <Label htmlFor="folder-subfolders" className="text-[10px] text-muted-foreground">
+                  Names, separated by commas or new lines
                 </Label>
-                <textarea
+                <textarea id="folder-subfolders"
                   value={config.subfolders}
                   onChange={(e) =>
                     setConfig({ ...config, subfolders: e.target.value })
                   }
                   placeholder="Docs, Images, Assets..."
                   disabled={isCreating}
-                  className="flex min-h-[80px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex min-h-[80px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
                 />
               </div>
 
@@ -409,11 +410,11 @@ export const FolderForm = ({
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="grid grid-cols-2 gap-4"
+                  className="grid grid-cols-2 gap-4 @max-xs:grid-cols-1"
                 >
                   <div className="space-y-1">
-                    <Label className="text-[10px]">Common Prefix</Label>
-                    <Input
+                    <Label htmlFor="folder-common-prefix" className="text-[10px]">Common Prefix</Label>
+                    <Input id="folder-common-prefix"
                       className="h-7 text-xs"
                       value={config.subfolderPrefix}
                       onChange={(e) =>
@@ -427,8 +428,8 @@ export const FolderForm = ({
                     />
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-[10px]">Common Suffix</Label>
-                    <Input
+                    <Label htmlFor="folder-common-suffix" className="text-[10px]">Common Suffix</Label>
+                    <Input id="folder-common-suffix"
                       className="h-7 text-xs"
                       value={config.subfolderSuffix}
                       onChange={(e) =>
@@ -453,7 +454,7 @@ export const FolderForm = ({
       {/* ── Section 6: Advanced Options (single collapsible with sub-sections) ── */}
       <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
         <div className="border rounded-lg overflow-hidden">
-          <CollapsibleTrigger className="w-full flex items-center justify-between p-3 hover:bg-muted/50 transition-colors">
+          <CollapsibleTrigger className="focus-inset w-full flex items-center justify-between p-3 hover:bg-muted/50 transition-colors">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-muted-foreground" />
               <span className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
@@ -484,11 +485,11 @@ export const FolderForm = ({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Hash className="h-3.5 w-3.5 text-muted-foreground" />
-                    <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <Label htmlFor="folder-numbering" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Numbering
                     </Label>
                   </div>
-                  <Switch
+                  <Switch id="folder-numbering"
                     checked={config.useNumbering}
                     onCheckedChange={(c: boolean) =>
                       setConfig({ ...config, useNumbering: c })
@@ -497,10 +498,10 @@ export const FolderForm = ({
                   />
                 </div>
                 {config.useNumbering && (
-                  <div className="grid grid-cols-2 gap-3 pl-2 border-l-2 ml-1">
+                  <div className="grid grid-cols-2 gap-3 @max-xs:grid-cols-1 pl-2 border-l-2 ml-1">
                     <div className="space-y-1">
-                      <Label className="text-[10px]">Start From</Label>
-                      <Input
+                      <Label htmlFor="folder-start-from" className="text-[10px]">Start From</Label>
+                      <Input id="folder-start-from"
                         type="number"
                         value={config.startNumber}
                         onChange={(e) =>
@@ -518,6 +519,7 @@ export const FolderForm = ({
                         Padding ({String(1).padStart(config.digitCount, "0")})
                       </Label>
                       <Slider
+                        aria-label="Padding"
                         min={1}
                         max={6}
                         step={1}
@@ -529,7 +531,7 @@ export const FolderForm = ({
                       />
                     </div>
                     <div className="col-span-2 space-y-1">
-                      <Label className="text-[10px]">Position</Label>
+                      <Label htmlFor="folder-position" className="text-[10px]">Position</Label>
                       <Select
                         value={config.numberPosition}
                         onValueChange={(v: any) =>
@@ -537,7 +539,7 @@ export const FolderForm = ({
                         }
                         disabled={isCreating}
                       >
-                        <SelectTrigger className="h-7 text-xs">
+                        <SelectTrigger id="folder-position" className="h-7 text-xs">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -567,11 +569,11 @@ export const FolderForm = ({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
-                    <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <Label htmlFor="folder-timestamp" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Timestamp
                     </Label>
                   </div>
-                  <Switch
+                  <Switch id="folder-timestamp"
                     checked={config.useDate}
                     onCheckedChange={(c: boolean) =>
                       setConfig({ ...config, useDate: c })
@@ -580,9 +582,9 @@ export const FolderForm = ({
                   />
                 </div>
                 {config.useDate && (
-                  <div className="grid grid-cols-2 gap-3 pl-2 border-l-2 ml-1">
+                  <div className="grid grid-cols-2 gap-3 @max-xs:grid-cols-1 pl-2 border-l-2 ml-1">
                     <div className="space-y-1">
-                      <Label className="text-[10px]">Format</Label>
+                      <Label htmlFor="folder-format" className="text-[10px]">Format</Label>
                       <Select
                         value={config.dateFormat}
                         onValueChange={(v: any) =>
@@ -590,7 +592,7 @@ export const FolderForm = ({
                         }
                         disabled={isCreating}
                       >
-                        <SelectTrigger className="h-7 text-xs">
+                        <SelectTrigger id="folder-format" className="h-7 text-xs">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -640,7 +642,7 @@ export const FolderForm = ({
                       </Select>
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-[10px]">Position</Label>
+                      <Label htmlFor="folder-position-2" className="text-[10px]">Position</Label>
                       <Select
                         value={config.datePosition}
                         onValueChange={(v: any) =>
@@ -648,7 +650,7 @@ export const FolderForm = ({
                         }
                         disabled={isCreating}
                       >
-                        <SelectTrigger className="h-7 text-xs">
+                        <SelectTrigger id="folder-position-2" className="h-7 text-xs">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -668,11 +670,11 @@ export const FolderForm = ({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Shuffle className="h-3.5 w-3.5 text-muted-foreground" />
-                    <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <Label htmlFor="folder-random-string" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Random String
                     </Label>
                   </div>
-                  <Switch
+                  <Switch id="folder-random-string"
                     checked={config.useRandomString}
                     onCheckedChange={(c: boolean) =>
                       setConfig({ ...config, useRandomString: c })
@@ -681,10 +683,10 @@ export const FolderForm = ({
                   />
                 </div>
                 {config.useRandomString && (
-                  <div className="grid grid-cols-2 gap-3 pl-2 border-l-2 ml-1">
+                  <div className="grid grid-cols-2 gap-3 @max-xs:grid-cols-1 pl-2 border-l-2 ml-1">
                     <div className="space-y-1">
-                      <Label className="text-[10px]">Length</Label>
-                      <Input
+                      <Label htmlFor="folder-length" className="text-[10px]">Length</Label>
+                      <Input id="folder-length"
                         type="number"
                         min={1}
                         max={32}
@@ -700,7 +702,7 @@ export const FolderForm = ({
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-[10px]">Position</Label>
+                      <Label htmlFor="folder-position-3" className="text-[10px]">Position</Label>
                       <Select
                         value={config.randomStringPosition}
                         onValueChange={(v: "prefix" | "suffix") =>
@@ -708,7 +710,7 @@ export const FolderForm = ({
                         }
                         disabled={isCreating}
                       >
-                        <SelectTrigger className="h-7 text-xs">
+                        <SelectTrigger id="folder-position-3" className="h-7 text-xs">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -728,11 +730,11 @@ export const FolderForm = ({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Fingerprint className="h-3.5 w-3.5 text-muted-foreground" />
-                    <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <Label htmlFor="folder-uuid" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       UUID
                     </Label>
                   </div>
-                  <Switch
+                  <Switch id="folder-uuid"
                     checked={config.useUUID}
                     onCheckedChange={(c: boolean) =>
                       setConfig({ ...config, useUUID: c })
@@ -742,7 +744,7 @@ export const FolderForm = ({
                 </div>
                 {config.useUUID && (
                   <div className="pl-2 border-l-2 ml-1 space-y-1">
-                    <Label className="text-[10px]">Position</Label>
+                    <Label htmlFor="folder-position-4" className="text-[10px]">Position</Label>
                     <Select
                       value={config.uuidPosition}
                       onValueChange={(v: "prefix" | "suffix") =>
@@ -750,7 +752,7 @@ export const FolderForm = ({
                       }
                       disabled={isCreating}
                     >
-                      <SelectTrigger className="h-7 text-xs">
+                      <SelectTrigger id="folder-position-4" className="h-7 text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -783,6 +785,7 @@ export const FolderForm = ({
             </CollapsibleTrigger>
             <div className="flex items-center gap-2">
               <Switch
+                aria-label="Pre-create files"
                 checked={config.enableFilePreCreation || false}
                 onClick={(e) => e.stopPropagation()}
                 onCheckedChange={(checked) => {
@@ -791,7 +794,7 @@ export const FolderForm = ({
                 }}
                 disabled={isCreating}
               />
-              <CollapsibleTrigger>
+              <CollapsibleTrigger tabIndex={-1} aria-hidden="true">
                 <ChevronRight
                   className={cn(
                     "h-4 w-4 transition-transform text-muted-foreground",
@@ -818,7 +821,7 @@ export const FolderForm = ({
       {/* ── Section 8: Presets & Templates (collapsible bordered card) ── */}
       <Collapsible>
         <div className="border rounded-lg overflow-hidden">
-          <CollapsibleTrigger className="w-full flex items-center justify-between p-3 hover:bg-muted/50 transition-colors">
+          <CollapsibleTrigger className="focus-inset w-full flex items-center justify-between p-3 hover:bg-muted/50 transition-colors">
             <div className="flex items-center gap-2">
               <Save className="h-4 w-4 text-muted-foreground" />
               <span className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
@@ -836,6 +839,7 @@ export const FolderForm = ({
                   onChange={(e) => setPresetName?.(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && onSavePreset?.()}
                   placeholder="Preset name..."
+                  aria-label="Preset name"
                   className="h-8 text-sm"
                   disabled={isCreating}
                 />
@@ -843,6 +847,7 @@ export const FolderForm = ({
                   size="sm"
                   variant="secondary"
                   onClick={onSavePreset}
+                  aria-label="Save preset"
                   disabled={!presetName.trim() || isCreating}
                 >
                   <Save className="h-3 w-3" />
@@ -866,7 +871,7 @@ export const FolderForm = ({
                       </button>
                       <button
                         onClick={() => onDeletePreset?.(index)}
-                        className="opacity-0 group-hover:opacity-100 text-destructive hover:text-destructive/80 transition-opacity"
+                        className="inline-flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-destructive hover:text-destructive/80 transition-opacity"
                         disabled={isCreating}
                         aria-label={`Delete preset "${preset.name}"`}
                         title={`Delete preset "${preset.name}"`}

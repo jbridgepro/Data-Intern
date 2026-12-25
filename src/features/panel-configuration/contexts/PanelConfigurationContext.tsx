@@ -20,7 +20,7 @@ import {
 /**
  * Default panel sizes configuration
  */
-const DEFAULT_PANEL_SIZES: PanelSizes = {
+export const DEFAULT_PANEL_SIZES: PanelSizes = {
   sidebar: { size: 256, minSize: 180, maxSize: 400, isMinimized: false },
   chat: { size: 320, minSize: 240, maxSize: 600, isMinimized: false },
 

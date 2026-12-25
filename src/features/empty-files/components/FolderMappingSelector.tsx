@@ -127,7 +127,7 @@ export function FolderMappingSelector({
           "flex items-center gap-2 w-full rounded-md border border-input bg-background px-3 text-left text-sm transition-colors",
           compact ? "h-8" : "h-9",
           disabled && "opacity-50 cursor-not-allowed",
-          "hover:bg-accent/50 focus:outline-none focus:ring-1 focus:ring-ring",
+          "hover:bg-accent/50",
         )}
       >
         <Folder className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
@@ -175,7 +175,7 @@ export function FolderMappingSelector({
                   <button
                     type="button"
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-muted"
+                    className="inline-flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-muted"
                     aria-label="Clear search"
                   >
                     <X className="h-3 w-3" />

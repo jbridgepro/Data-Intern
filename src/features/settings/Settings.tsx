@@ -1,6 +1,7 @@
 // File Path: src/features/settings/Settings.tsx
 // Front-end: Enhanced Settings page component with sidebar navigation, search, and comprehensive configuration options
 
+import { Dialog } from "@/components/ui/dialog";
 import { useEffect, useMemo } from "react";
 import {
   Settings as SettingsIcon,
@@ -89,6 +90,7 @@ import {
 } from "@/lib/themePreferences";
 import { useSettingsState } from "./hooks/useSettingsState";
 import { UpdateCheckRow } from "./components/UpdateCheckRow";
+import { scrollBehavior } from "@/lib/utils";
 
 // ============================================================================
 // Type Definitions
@@ -267,49 +269,6 @@ const KEYBOARD_SHORTCUTS = [
 ];
 
 // ============================================================================
-// Toast Notification Component
-// ============================================================================
-
-const Toast = ({
-  message,
-  type,
-  onClose,
-}: {
-  message: string;
-  type: string;
-  onClose: () => void;
-}) => (
-  <motion.div
-    initial={{ opacity: 0, y: 50, scale: 0.9 }}
-    animate={{ opacity: 1, y: 0, scale: 1 }}
-    exit={{ opacity: 0, y: 20, scale: 0.9 }}
-    className={`flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg backdrop-blur-md ${
-      type === "success"
-        ? "bg-green-100/90 dark:bg-green-900/90 text-green-800 dark:text-green-200 border border-green-200 dark:border-green-800"
-        : type === "error"
-          ? "bg-red-100/90 dark:bg-red-900/90 text-red-800 dark:text-red-200 border border-red-200 dark:border-red-800"
-          : "bg-blue-100/90 dark:bg-blue-900/90 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800"
-    }`}
-  >
-    {type === "success" ? (
-      <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />
-    ) : type === "error" ? (
-      <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400" />
-    ) : (
-      <Info className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-    )}
-    <span className="text-sm font-medium">{message}</span>
-    <button
-      onClick={onClose}
-      aria-label="Close notification"
-      className="ml-2 p-1 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
-    >
-      <X className="h-4 w-4" />
-    </button>
-  </motion.div>
-);
-
-// ============================================================================
 // Main Settings Component
 // ============================================================================
 
@@ -331,8 +290,6 @@ export const Settings = ({
     setActiveSection,
     searchQuery,
     setSearchQuery,
-    toasts,
-    removeToast,
     showToast,
     sectionRefs,
     isMac,
@@ -443,7 +400,7 @@ export const Settings = ({
       const element = sectionRefs.current[initialSection];
       if (element) {
         setActiveSection(initialSection);
-        element.scrollIntoView({ behavior: "smooth", block: "start" });
+        element.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
       }
       onInitialSectionHandled();
     }, 100);
@@ -533,7 +490,7 @@ export const Settings = ({
                 <div className="text-sm font-medium text-slate-700 dark:text-slate-300">
                   Accent
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
                   {ACCENT_PRESETS.map((preset) => (
                     <button
                       key={preset.id}
@@ -549,7 +506,7 @@ export const Settings = ({
                       } ${themePreferences.useCustomColors ? "opacity-50 cursor-not-allowed" : ""}`}
                     >
                       <span
-                        className={`h-4 w-4 rounded-full border border-black/10 accent-swatch accent-swatch-${preset.id}`}
+                        className={`h-4 w-4 shrink-0 rounded-full border border-black/10 accent-swatch accent-swatch-${preset.id}`}
                       />
                       <span className="truncate">{preset.name}</span>
                     </button>
@@ -618,7 +575,7 @@ export const Settings = ({
                     })
                   }
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger aria-label="Font family" className="w-full">
                     <SelectValue placeholder="Select font" />
                   </SelectTrigger>
                   <SelectContent>
@@ -648,7 +605,7 @@ export const Settings = ({
                     })
                   }
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger aria-label="Size scale" className="w-full">
                     <SelectValue placeholder="Select scale" />
                   </SelectTrigger>
                   <SelectContent>
@@ -675,6 +632,7 @@ export const Settings = ({
                 </p>
               </div>
               <Switch
+                aria-label="Custom colors"
                 checked={themePreferences.useCustomColors}
                 onCheckedChange={handleCustomColorsToggle}
               />
@@ -688,6 +646,7 @@ export const Settings = ({
                   </Label>
                   <div className="flex items-center gap-3">
                     <Input
+                      aria-label="Pick accent color"
                       type="color"
                       value={themePreferences.customAccent}
                       onChange={(e) =>
@@ -698,6 +657,7 @@ export const Settings = ({
                       className="h-10 w-14 p-1"
                     />
                     <Input
+                      aria-label="Accent color code"
                       type="text"
                       value={themePreferences.customAccent}
                       onChange={(e) =>
@@ -716,6 +676,7 @@ export const Settings = ({
                   </Label>
                   <div className="flex items-center gap-3">
                     <Input
+                      aria-label="Pick background color"
                       type="color"
                       value={themePreferences.customBackground}
                       onChange={(e) =>
@@ -726,6 +687,7 @@ export const Settings = ({
                       className="h-10 w-14 p-1"
                     />
                     <Input
+                      aria-label="Background color code"
                       type="text"
                       value={themePreferences.customBackground}
                       onChange={(e) =>
@@ -752,7 +714,7 @@ export const Settings = ({
               </p>
             </div>
             <Select value={language} onValueChange={setLanguage}>
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger aria-label="Language" className="w-[180px]">
                 <SelectValue placeholder="Select language" />
               </SelectTrigger>
               <SelectContent>
@@ -844,7 +806,7 @@ export const Settings = ({
               </p>
             </div>
             <Select value={defaultViewMode} onValueChange={setDefaultViewMode}>
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger aria-label="Default view mode" className="w-[180px]">
                 <SelectValue placeholder="Select view mode" />
               </SelectTrigger>
               <SelectContent>
@@ -890,6 +852,7 @@ export const Settings = ({
               </p>
             </div>
             <Switch
+              aria-label="Show file sizes"
               checked={mapperShowFileSizes}
               onCheckedChange={setMapperShowFileSizes}
             />
@@ -905,6 +868,7 @@ export const Settings = ({
               </p>
             </div>
             <Switch
+              aria-label="Show file counts"
               checked={mapperShowFileCounts}
               onCheckedChange={setMapperShowFileCounts}
             />
@@ -925,7 +889,7 @@ export const Settings = ({
               value={mapperVisualizationStyle}
               onValueChange={setMapperVisualizationStyle}
             >
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger aria-label="Default visualization format" className="w-[180px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -951,6 +915,7 @@ export const Settings = ({
               </span>
             </div>
             <Slider
+              aria-label="Maximum depth"
               value={[mapperMaxDepth]}
               onValueChange={([value]) => setMapperMaxDepth(value)}
               min={1}
@@ -1000,7 +965,7 @@ export const Settings = ({
               value={copyConflictResolution}
               onValueChange={setCopyConflictResolution}
             >
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger aria-label="When files already exist" className="w-[180px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1024,6 +989,7 @@ export const Settings = ({
               </p>
             </div>
             <Switch
+              aria-label="Preserve directory structure"
               checked={copyPreserveStructure}
               onCheckedChange={setCopyPreserveStructure}
             />
@@ -1041,6 +1007,7 @@ export const Settings = ({
               </p>
             </div>
             <Switch
+              aria-label="Exclude temp files"
               checked={copyExcludeTemp}
               onCheckedChange={setCopyExcludeTemp}
             />
@@ -1084,7 +1051,7 @@ export const Settings = ({
               value={folderDefaultSeparator}
               onValueChange={setFolderDefaultSeparator}
             >
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger aria-label="Folder name separator" className="w-[180px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1108,6 +1075,7 @@ export const Settings = ({
               </p>
             </div>
             <Switch
+              aria-label="Auto-create structure"
               checked={folderAutoCreateStructure}
               onCheckedChange={setFolderAutoCreateStructure}
             />
@@ -1150,6 +1118,7 @@ export const Settings = ({
               </p>
             </div>
             <Input
+              aria-label="Default extensions"
               value={emptyFilesDefaultExtensions}
               onChange={(e) => setEmptyFilesDefaultExtensions(e.target.value)}
               placeholder="txt,md,json"
@@ -1167,6 +1136,7 @@ export const Settings = ({
               </p>
             </div>
             <Switch
+              aria-label="Use numbering"
               checked={emptyFilesUseNumbering}
               onCheckedChange={setEmptyFilesUseNumbering}
             />
@@ -1187,6 +1157,7 @@ export const Settings = ({
               </span>
             </div>
             <Slider
+              aria-label="Default number of files"
               value={[emptyFilesDefaultCount]}
               onValueChange={([value]) => setEmptyFilesDefaultCount(value)}
               min={1}
@@ -1231,7 +1202,7 @@ export const Settings = ({
               </p>
             </div>
             <Select value={terminalTheme} onValueChange={setTerminalTheme}>
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger aria-label="Terminal theme" className="w-[180px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1262,6 +1233,7 @@ export const Settings = ({
               </span>
             </div>
             <Slider
+              aria-label="Terminal font size"
               value={[terminalFontSize]}
               onValueChange={([value]) => setTerminalFontSize(value)}
               min={8}
@@ -1288,6 +1260,7 @@ export const Settings = ({
               </span>
             </div>
             <Slider
+              aria-label="Lines of history"
               value={[terminalScrollback]}
               onValueChange={([value]) => setTerminalScrollback(value)}
               min={100}
@@ -1332,6 +1305,7 @@ export const Settings = ({
               </p>
             </div>
             <Switch
+              aria-label="Match case"
               checked={findReplaceMatchCase}
               onCheckedChange={setFindReplaceMatchCase}
             />
@@ -1347,6 +1321,7 @@ export const Settings = ({
               </p>
             </div>
             <Switch
+              aria-label="Use regex"
               checked={findReplaceUseRegex}
               onCheckedChange={setFindReplaceUseRegex}
             />
@@ -1364,6 +1339,7 @@ export const Settings = ({
               </p>
             </div>
             <Input
+              aria-label="Default include pattern"
               value={findReplaceDefaultIncludePattern}
               onChange={(e) =>
                 setFindReplaceDefaultIncludePattern(e.target.value)
@@ -1410,6 +1386,7 @@ export const Settings = ({
               </p>
             </div>
             <Input
+              aria-label="Default export folder"
               value={sqlDefaultExportFolder}
               onChange={(e) => setSqlDefaultExportFolder(e.target.value)}
               placeholder="/path/to/exports"
@@ -1434,6 +1411,7 @@ export const Settings = ({
               </span>
             </div>
             <Slider
+              aria-label="Rows per batch"
               value={[sqlDefaultBatchSize]}
               onValueChange={([value]) => setSqlDefaultBatchSize(value)}
               min={100}
@@ -1457,7 +1435,7 @@ export const Settings = ({
                 value={sqlCsvDelimiterIsCustom ? "custom" : sqlCsvDelimiter}
                 onValueChange={handleDelimiterSelect}
               >
-                <SelectTrigger className="w-[180px]">
+                <SelectTrigger aria-label="CSV delimiter" className="w-[180px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -1473,6 +1451,7 @@ export const Settings = ({
               <div className="flex justify-end">
                 <div className="flex flex-col gap-1.5 w-[180px]">
                   <Input
+                    aria-label="Custom delimiter"
                     value={sqlCsvDelimiter}
                     onChange={(e) => setSqlCsvDelimiter(e.target.value)}
                     placeholder="Enter custom delimiter"
@@ -1496,6 +1475,7 @@ export const Settings = ({
               </p>
             </div>
             <Switch
+              aria-label="Include headers"
               checked={sqlIncludeHeaders}
               onCheckedChange={setSqlIncludeHeaders}
             />
@@ -1515,8 +1495,12 @@ export const Settings = ({
     >
       {/* Setup Wizard Modal */}
       {showAiSetupWizard && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-lg w-full mx-4 max-h-[90vh] overflow-y-auto">
+        <Dialog
+          title="AI Provider Setup"
+          onClose={() => setShowAiSetupWizard(false)}
+          closeOnBackdrop={false}
+          bodyClassName="p-0"
+        >
             <AIProviderSetupWizard
               settings={aiSettings}
               onUpdate={updateAiSettings}
@@ -1527,8 +1511,7 @@ export const Settings = ({
               }}
               onSkip={() => setShowAiSetupWizard(false)}
             />
-          </div>
-        </div>
+        </Dialog>
       )}
 
       {/* OpenBot-Style BYOAI & Subscription Connections */}
@@ -1626,7 +1609,7 @@ export const Settings = ({
               {/* Anthropic */}
               <button
                 onClick={() => setAiProvider("anthropic")}
-                className={`relative p-4 rounded-xl border-2 transition-all duration-200 ${
+                className={`relative p-4 rounded-xl border-2 transition ${
                   aiProvider === "anthropic"
                     ? "border-violet-500 bg-violet-50 dark:bg-violet-900/30 shadow-lg shadow-violet-500/20"
                     : "border-slate-200 dark:border-slate-700 hover:border-violet-300 dark:hover:border-violet-700 bg-white dark:bg-slate-800"
@@ -1669,7 +1652,7 @@ export const Settings = ({
               {/* OpenRouter */}
               <button
                 onClick={() => setAiProvider("openrouter")}
-                className={`relative p-4 rounded-xl border-2 transition-all duration-200 ${
+                className={`relative p-4 rounded-xl border-2 transition ${
                   aiProvider === "openrouter"
                     ? "border-blue-500 bg-blue-50 dark:bg-blue-900/30 shadow-lg shadow-blue-500/20"
                     : "border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-700 bg-white dark:bg-slate-800"
@@ -1712,7 +1695,7 @@ export const Settings = ({
               {/* Ollama */}
               <button
                 onClick={() => setAiProvider("ollama")}
-                className={`relative p-4 rounded-xl border-2 transition-all duration-200 ${
+                className={`relative p-4 rounded-xl border-2 transition ${
                   aiProvider === "ollama"
                     ? "border-green-500 bg-green-50 dark:bg-green-900/30 shadow-lg shadow-green-500/20"
                     : "border-slate-200 dark:border-slate-700 hover:border-green-300 dark:hover:border-green-700 bg-white dark:bg-slate-800"
@@ -1801,7 +1784,7 @@ export const Settings = ({
                   <button
                     key={model.value}
                     onClick={() => setAiModel(model.value)}
-                    className={`flex items-center justify-between p-3 rounded-lg border transition-all ${
+                    className={`flex items-center justify-between p-3 rounded-lg border transition ${
                       aiModel === model.value
                         ? "border-violet-500 bg-violet-50 dark:bg-violet-900/20 shadow-sm"
                         : "border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -1915,7 +1898,7 @@ export const Settings = ({
                 <button
                   key={level.value}
                   onClick={() => setAiCreativityLevel(level.value)}
-                  className={`p-3 rounded-lg border-2 transition-all ${
+                  className={`p-3 rounded-lg border-2 transition ${
                     aiCreativityLevel === level.value
                       ? "border-violet-500 bg-violet-50 dark:bg-violet-900/20"
                       : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
@@ -1963,6 +1946,7 @@ export const Settings = ({
                   </div>
                 </div>
                 <Switch
+                  aria-label="Preview mode"
                   checked={aiDryRunDefault}
                   onCheckedChange={setAiDryRunDefault}
                 />
@@ -1983,6 +1967,7 @@ export const Settings = ({
                   </div>
                 </div>
                 <Switch
+                  aria-label="Auto-backup"
                   checked={aiEnableBackup}
                   onCheckedChange={setAiEnableBackup}
                 />
@@ -2003,6 +1988,7 @@ export const Settings = ({
                   </div>
                 </div>
                 <Switch
+                  aria-label="Operation history"
                   checked={aiEnableHistory}
                   onCheckedChange={setAiEnableHistory}
                 />
@@ -2023,6 +2009,7 @@ export const Settings = ({
                   </div>
                 </div>
                 <Switch
+                  aria-label="Reasoning live"
                   checked={aiReasoningLive}
                   onCheckedChange={setAiReasoningLive}
                 />
@@ -2047,6 +2034,7 @@ export const Settings = ({
               Automatically approve operations affecting fewer files
             </p>
             <Slider
+              aria-label="Auto-approve below this many files"
               value={[aiAutoApproveThreshold]}
               onValueChange={([value]) => setAiAutoApproveThreshold(value)}
               min={1}
@@ -2175,6 +2163,7 @@ export const Settings = ({
               </p>
             </div>
             <Switch
+              aria-label="Enable notifications"
               checked={notificationsEnabled}
               onCheckedChange={setNotificationsEnabled}
             />
@@ -2209,14 +2198,18 @@ export const Settings = ({
         <CardContent>
           <div className="flex items-center justify-between">
             <div className="space-y-0.5 flex-1">
-              <Label className="text-base font-medium">
+              <Label
+                htmlFor="confirm-before-delete"
+                className="text-base font-medium"
+              >
                 Confirm Before Delete
               </Label>
               <p className="text-sm text-slate-600 dark:text-slate-400">
-                Ask for confirmation before deleting files or folders
+                Ask before deleting or clearing something
               </p>
             </div>
             <Switch
+              id="confirm-before-delete"
               checked={confirmBeforeDelete}
               onCheckedChange={setConfirmBeforeDelete}
             />
@@ -2424,6 +2417,7 @@ export const Settings = ({
             <div className="relative flex-1 max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label="Search settings"
                 placeholder="Search settings..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -2433,7 +2427,7 @@ export const Settings = ({
                 <button
                   onClick={() => setSearchQuery("")}
                   aria-label="Clear search"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-muted"
+                  className="inline-flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full hover:bg-muted"
                 >
                   <X className="h-3 w-3 text-muted-foreground" />
                 </button>
@@ -2452,7 +2446,7 @@ export const Settings = ({
               <button
                 key={section.id}
                 onClick={() => scrollToSection(section.id)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-all ${
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition ${
                   activeSection === section.id
                     ? "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 shadow-sm"
                     : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/50"
@@ -2660,20 +2654,6 @@ export const Settings = ({
             )}
           </div>
         </div>
-      </div>
-
-      {/* Toast Notifications */}
-      <div className="fixed bottom-4 right-4 z-50 space-y-2">
-        <AnimatePresence>
-          {toasts.map((toast) => (
-            <Toast
-              key={toast.id}
-              message={toast.message}
-              type={toast.type}
-              onClose={() => removeToast(toast.id)}
-            />
-          ))}
-        </AnimatePresence>
       </div>
     </div>
   );

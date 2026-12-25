@@ -5,6 +5,7 @@
  * Provides interface similar to Cursor/Antigravity for configuring panels, sidebars, and layout
  */
 
+import { confirmDelete } from "@/components/ui/confirm";
 import { useState, useEffect } from "react";
 import {
   Layout,
@@ -191,7 +192,7 @@ export const PanelConfiguration = ({
                       key={mode}
                       onClick={() => handleViewModeChange(mode)}
                       className={cn(
-                        "flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all duration-200",
+                        "flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition",
                         selectedViewMode === mode
                           ? "border-blue-600 bg-blue-50 dark:bg-blue-900/20 shadow-lg shadow-blue-500/25"
                           : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800/50",
@@ -223,7 +224,7 @@ export const PanelConfiguration = ({
                     <div
                       key={customMode.id}
                       className={cn(
-                        "relative group flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all duration-200 cursor-pointer",
+                        "relative group flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition cursor-pointer",
                         selectedViewMode === customMode.id
                           ? "border-blue-600 bg-blue-50 dark:bg-blue-900/20 shadow-lg shadow-blue-500/25"
                           : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800/50",
@@ -236,11 +237,16 @@ export const PanelConfiguration = ({
                         aria-label={`Delete "${customMode.name}" view mode`}
                         title={`Delete "${customMode.name}" view mode`}
                         type="button"
-                        onClick={(e) => {
+                        onClick={async (e) => {
                           e.stopPropagation();
-                          deleteCustomViewMode(customMode.id);
+                          const confirmed = await confirmDelete({
+                            title: `Delete "${customMode.name}"?`,
+                            description: "This view mode is removed. This cannot be undone.",
+                            confirmLabel: "Delete",
+                          });
+                          if (confirmed) deleteCustomViewMode(customMode.id);
                         }}
-                        className="absolute top-2 right-2 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-100 dark:hover:bg-red-900/30 text-red-500 transition-all"
+                        className="inline-flex items-center justify-center absolute top-2 right-2 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover-none:opacity-100 hover:bg-red-100 dark:hover:bg-red-900/30 text-red-500 transition"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -273,6 +279,7 @@ export const PanelConfiguration = ({
                   {isAddingMode ? (
                     <div className="flex items-center gap-2 max-w-sm">
                       <Input
+                        aria-label="View mode name"
                         value={newModeName}
                         onChange={(e) => setNewModeName(e.target.value)}
                         placeholder="View mode name..."
@@ -358,6 +365,7 @@ export const PanelConfiguration = ({
                               {formatShortcut(item.shortcut)}
                             </kbd>
                             <Switch
+                              aria-label={`Show ${item.label}`}
                               id={`panel-${item.id}`}
                               checked={isVisible}
                               onCheckedChange={() =>
@@ -410,7 +418,7 @@ export const PanelConfiguration = ({
                       setAgentSidebarPosition(value)
                     }
                   >
-                    <SelectTrigger className="w-[180px]">
+                    <SelectTrigger aria-label="Agent sidebar position" className="w-[180px]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

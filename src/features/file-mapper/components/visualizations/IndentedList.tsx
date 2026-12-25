@@ -15,16 +15,16 @@ import {
   ArrowDown, 
   File, 
   Folder, 
-  FolderOpen,
   FileText,
-  Copy,
   ChevronRight,
   ChevronDown,
   Maximize2,
   Minimize2,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { cn, rowHeight } from "@/lib/utils";
+import { useTreeKeyboard } from "@/hooks/useTreeKeyboard";
+import { MoreButton, revealPath, useNodeMenu } from "./NodeMenu";
 import "./IndentedList.css";
 
 /** Wrapper that applies indentation via CSS variable (no inline style). */
@@ -52,35 +52,6 @@ function IndentContent({
   );
 }
 
-/** Context menu positioned via CSS variables (no inline style). */
-function ContextMenuPortal({
-  x,
-  y,
-  onClick,
-  children,
-}: {
-  x: number;
-  y: number;
-  onClick: (e: React.MouseEvent) => void;
-  children: React.ReactNode;
-}) {
-  const menuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!menuRef.current) return;
-    menuRef.current.style.setProperty("--indented-list-menu-top", `${y}px`);
-    menuRef.current.style.setProperty("--indented-list-menu-left", `${x}px`);
-  }, [x, y]);
-  return (
-    <div
-      ref={menuRef}
-      className="indented-list-context-menu fixed z-50 min-w-[180px] bg-white dark:bg-slate-800 shadow-xl rounded-xl border border-slate-200 dark:border-slate-700 py-1.5"
-      onClick={onClick}
-    >
-      {children}
-    </div>
-  );
-}
-
 interface IndentedListProps {
   data: FileSystemNode;
   config: VisualizationConfig;
@@ -94,16 +65,11 @@ interface FlatNode {
   depth: number;
 }
 
-interface ContextMenuState {
-    x: number;
-    y: number;
-    node: FileSystemNode;
-}
-
 export function IndentedList({ data, config }: IndentedListProps) {
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
-  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const parentRef = useRef<HTMLDivElement>(null);
+  const { menu, openAt, openFrom } = useNodeMenu();
 
   /** Set of folder paths that are expanded (children visible). Root is always expanded implicitly. */
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() => new Set([data.path]));
@@ -116,15 +82,6 @@ export function IndentedList({ data, config }: IndentedListProps) {
       return next;
     });
   }, [data.path]);
-
-  // Close context menu on click outside
-  useEffect(() => {
-    const handleClick = () => {
-      if (contextMenu) setContextMenu(null);
-    };
-    document.addEventListener("click", handleClick);
-    return () => document.removeEventListener("click", handleClick);
-  }, [contextMenu]);
 
   const toggleExpand = (path: string) => {
     setExpandedPaths((prev) => {
@@ -210,37 +167,32 @@ export function IndentedList({ data, config }: IndentedListProps) {
     }
   };
 
-  const handleContextMenu = (e: React.MouseEvent, node: FileSystemNode) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setContextMenu({
-          x: e.clientX,
-          y: e.clientY,
-          node
-      });
-  };
+  const virtualizer = useVirtualizer({
+    count: sortedFlattenedNodes.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => rowHeight(37),
+    overscan: 10,
+    rangeExtractor: (range) => tree.rangeExtractor(range),
+  });
 
-  const handleCopyPath = async () => {
-    if (contextMenu) {
-      try {
-        await navigator.clipboard.writeText(contextMenu.node.path);
-      } catch (err) {
-        console.error("Failed to copy path:", err);
-      }
-      setContextMenu(null);
-    }
-  };
-
-  const handleRevealInExplorer = async () => {
-    if (contextMenu) {
-      try {
-        await revealItemInDir(contextMenu.node.path);
-      } catch (err) {
-        console.error("Failed to reveal item:", err);
-      }
-      setContextMenu(null);
-    }
-  };
+  const tree = useTreeKeyboard({
+    label: `Files in ${data.name}`,
+    rows: sortedFlattenedNodes,
+    getRow: ({ node, depth }: FlatNode) => ({
+      key: node.path,
+      label: node.name,
+      level: depth,
+      expandable: Boolean(node.isDirectory && node.children?.length),
+      expanded: node.path === data.path || expandedPaths.has(node.path),
+      alwaysOpen: node.path === data.path,
+    }),
+    rowHeight: rowHeight(37),
+    scrollToIndex: (index) => virtualizer.scrollToIndex(index),
+    onToggleExpand: (index) => toggleExpand(sortedFlattenedNodes[index].node.path),
+    onOpen: (index) => revealPath(sortedFlattenedNodes[index].node.path),
+    onMenu: (index, element) =>
+      openFrom(element, sortedFlattenedNodes[index].node, parentRef.current),
+  });
 
   const SortIcon = ({ field }: { field: SortField }) => {
     if (sortField !== field) return <ArrowUpDown className="h-3 w-3 opacity-30" />;
@@ -273,14 +225,14 @@ export function IndentedList({ data, config }: IndentedListProps) {
           <div className="flex items-center gap-1 ml-2 pl-2 border-l border-slate-200 dark:border-slate-700">
             <button
               onClick={expandAll}
-              className="p-1 rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
+              className="inline-flex items-center justify-center p-1 rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
               title="Expand all folders"
             >
               <Maximize2 className="h-3.5 w-3.5" />
             </button>
             <button
               onClick={collapseAll}
-              className="p-1 rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
+              className="inline-flex items-center justify-center p-1 rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
               title="Collapse all folders"
             >
               <Minimize2 className="h-3.5 w-3.5" />
@@ -313,20 +265,38 @@ export function IndentedList({ data, config }: IndentedListProps) {
           <span>Date</span>
           <SortIcon field="date" />
         </button>
+        {/* The width of the "more" button in each row */}
+        <span className="w-6 shrink-0 pointer-coarse:w-11" />
       </div>
 
       {/* Table Body */}
-      <div className="flex-1 overflow-auto custom-scrollbar">
-        <div className="min-w-fit pointer-events-auto">
-            {sortedFlattenedNodes.map((item, index) => {
+      <div
+        ref={parentRef}
+        {...tree.treeProps}
+        className="flex-1 overflow-auto custom-scrollbar"
+      >
+        <div
+          role="presentation"
+          className="relative w-full"
+          style={{ height: virtualizer.getTotalSize() }}
+        >
+            {virtualizer.getVirtualItems().map(({ index, size, start }) => {
+              const item = sortedFlattenedNodes[index];
+              if (!item) return null;
               const isFolder = item.node.isDirectory;
               const hasChildren = isFolder && item.node.children && item.node.children.length > 0;
               const isExpanded = hasChildren && (item.node.path === data.path || expandedPaths.has(item.node.path));
               return (
             <div 
-                key={`${item.node.path}-${index}`}
-                className="flex items-center px-4 py-2 border-b border-slate-100 dark:border-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-sm group cursor-default"
-                onContextMenu={(e) => handleContextMenu(e, item.node)}
+                key={item.node.path}
+                {...tree.rowProps(index)}
+                style={{ height: size, transform: `translateY(${start}px)` }}
+                className="absolute inset-x-0 top-0 flex items-center px-4 border-b border-slate-100 dark:border-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-sm group cursor-default"
+                onClick={() => tree.activate(index)}
+                onContextMenu={(e) => {
+                  tree.activate(index);
+                  openAt(e, item.node, parentRef.current);
+                }}
             >
                 {/* Name & Indentation (with expand/collapse for folders) */}
                 <IndentContent depth={item.depth} className="flex-1 min-w-0 flex items-center gap-2">
@@ -336,11 +306,12 @@ export function IndentedList({ data, config }: IndentedListProps) {
                         type="button"
                         onClick={() => hasChildren && toggleExpand(item.node.path)}
                         className={cn(
-                          "shrink-0 w-5 h-5 flex items-center justify-center rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors",
+                          "shrink-0 flex items-center justify-center rounded hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors",
                           !hasChildren && "invisible"
                         )}
+                        tabIndex={-1}
+                        aria-hidden
                         title={isExpanded ? "Collapse" : "Expand"}
-                        aria-label={isExpanded ? "Collapse folder" : "Expand folder"}
                       >
                         {hasChildren ? (
                           isExpanded ? (
@@ -351,7 +322,7 @@ export function IndentedList({ data, config }: IndentedListProps) {
                         ) : null}
                       </button>
                     ) : (
-                      <span className="w-5 shrink-0" aria-hidden />
+                      <span className="w-6 pointer-coarse:w-11 shrink-0" aria-hidden />
                     )}
                     {isFolder ? (
                       <Folder className={cn("h-4 w-4 shrink-0", isExpanded ? "text-blue-500" : "text-blue-400")} />
@@ -386,6 +357,14 @@ export function IndentedList({ data, config }: IndentedListProps) {
                 <div className="w-40 pl-4 text-xs text-slate-500 dark:text-slate-400 shrink-0 flex items-center gap-2 select-none">
                     {formatDate(item.node.modifiedDate as any)}
                 </div>
+                <MoreButton
+                  name={item.node.name}
+                  inTree
+                  onOpen={(element) => {
+                    tree.activate(index);
+                    openFrom(element, item.node, parentRef.current);
+                  }}
+                />
             </div>
             );
             })}
@@ -398,32 +377,7 @@ export function IndentedList({ data, config }: IndentedListProps) {
          <span>Sorted by {sortField} ({sortDirection})</span>
       </div>
 
-       {/* Context Menu */}
-       {contextMenu && (
-        <ContextMenuPortal
-          x={contextMenu.x}
-          y={contextMenu.y}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="px-3 py-1.5 text-xs font-semibold text-slate-400 border-b border-slate-100 dark:border-slate-700/50 mb-1">
-             {contextMenu.node.name}
-          </div>
-          <button
-            onClick={handleCopyPath}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-left transition-colors"
-          >
-            <Copy className="h-3.5 w-3.5" />
-            Copy Path
-          </button>
-          <button
-            onClick={handleRevealInExplorer}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-left transition-colors"
-          >
-            <FolderOpen className="h-3.5 w-3.5" />
-            Reveal in Explorer
-          </button>
-        </ContextMenuPortal>
-      )}
+      {menu}
     </div>
   );
 }

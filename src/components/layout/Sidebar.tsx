@@ -154,9 +154,9 @@ const FavoriteDraggableItem = ({
       {/* Drag handle - visible on hover */}
       <span
         onPointerDown={(e) => dragControls.start(e)}
-        className="cursor-grab active:cursor-grabbing p-0.5 rounded opacity-0 group-hover:opacity-60 hover:opacity-100! transition-opacity shrink-0 text-slate-400 dark:text-slate-500 touch-none"
+        className="flex h-6 w-6 -ml-1.5 items-center justify-center cursor-grab active:cursor-grabbing rounded opacity-0 group-hover:opacity-60 group-focus-within:opacity-100 hover:opacity-100! hover-none:opacity-100 transition-opacity shrink-0 text-slate-400 dark:text-slate-500 touch-none pointer-coarse:h-11 pointer-coarse:w-8"
         title="Drag to reorder"
-        aria-label="Drag to reorder"
+        aria-hidden="true"
       >
         <GripVertical className="h-3.5 w-3.5" />
       </span>
@@ -164,7 +164,7 @@ const FavoriteDraggableItem = ({
       {/* Clickable navigation area */}
       <button
         onClick={onNavigate}
-        className="flex items-center gap-3 flex-1 min-w-0 text-left"
+        className="focus-inset flex items-center gap-3 flex-1 min-w-0 rounded text-left"
         aria-label={item.label}
       >
         {isActive && (
@@ -188,26 +188,15 @@ const FavoriteDraggableItem = ({
       </button>
 
       {/* Remove from favorites button */}
-      <span
-        role="button"
-        tabIndex={0}
-        onClick={(e) => {
-          e.stopPropagation();
-          onRemoveFavorite();
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            e.stopPropagation();
-            onRemoveFavorite();
-          }
-        }}
-        className="p-0.5 rounded text-amber-400 dark:text-amber-300 opacity-80 hover:opacity-100 transition-opacity shrink-0"
+      <button
+        type="button"
+        onClick={onRemoveFavorite}
+        className="focus-inset flex h-6 w-6 shrink-0 items-center justify-center rounded text-amber-600 dark:text-amber-300 pointer-coarse:h-11 pointer-coarse:w-11"
         title="Remove from Favorites"
-        aria-label="Remove from Favorites"
+        aria-label={`Remove ${item.label} from Favorites`}
       >
         <Star className="h-3.5 w-3.5" fill="currentColor" />
-      </span>
+      </button>
     </Reorder.Item>
   );
 };
@@ -227,7 +216,7 @@ export const Sidebar = ({
   const hasRunningAgents = runningAgents.length > 0;
 
   // Search state
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchText, setSearchQuery] = useState("");
 
   // Persist expanded sections to localStorage (includes "favorites" key)
   const [expandedSectionsArray, setExpandedSectionsArray] = usePersistentState<string[]>(
@@ -261,6 +250,9 @@ export const Sidebar = ({
 
   // Effective expanded state: If not minimized OR if currently hovered (while minimized)
   const isExpanded = !isMinimized || isHovered;
+
+  // The icon rail has no search box, so the typed text only filters while expanded
+  const searchQuery = isExpanded ? searchText : "";
 
   // Get modifier key symbol for display (platform-aware) - memoized
   const modifierSymbol = useMemo(() => {
@@ -340,7 +332,6 @@ export const Sidebar = ({
       icon: Wand2,
       category: "ai",
       description: "AI-powered media curation and scoring",
-      shortcut: "c",
     },
     {
       id: "automations",
@@ -348,7 +339,6 @@ export const Sidebar = ({
       icon: Workflow,
       category: "ai",
       description: "Jobs that run by themselves, made by you or the AI",
-      shortcut: "u",
     },
     {
       id: "bot-command-center",
@@ -356,7 +346,6 @@ export const Sidebar = ({
       icon: Bot,
       category: "ai",
       description: "Morning Brief, Persistent Missions, Multi-Bot Activity & Artifacts",
-      shortcut: "b",
     },
     {
       id: "quick-tools",
@@ -364,7 +353,6 @@ export const Sidebar = ({
       icon: Zap,
       category: "tools",
       description: "Productivity utilities",
-      shortcut: "t",
     },
     {
       id: "panel-config",
@@ -494,7 +482,8 @@ export const Sidebar = ({
         return;
       }
 
-      if (!searchQuery && document.activeElement !== searchInputRef.current) {
+      // Digits only: letters would take over copy, bold and browser shortcuts
+      if (document.activeElement !== searchInputRef.current) {
         const numberKey = e.key;
         const item = navItems.find((item) => item.shortcut === numberKey);
         if (item && modKey && !e.shiftKey && !e.altKey) {
@@ -506,7 +495,7 @@ export const Sidebar = ({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [searchQuery, setActiveTab, isExpanded, onToggleMinimize]);
+  }, [setActiveTab, isExpanded, onToggleMinimize]);
 
   // Get recent items (excluding current active tab)
   const recentNavItems = useMemo(() => {
@@ -596,14 +585,16 @@ export const Sidebar = ({
           }
         }}
         className={cn(
-          "relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200 group overflow-hidden w-full",
-          !isExpanded ? "justify-center px-0 py-3" : "",
+          "focus-inset relative flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors group overflow-hidden w-full pointer-coarse:min-h-11",
+          !isExpanded && "justify-center px-0 py-3",
+          isExpanded && !hideFavoriteStar && "pr-9 pointer-coarse:pr-12",
           isActive
             ? "text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20"
             : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/50 dark:hover:bg-slate-800/50",
         )}
         title={!isExpanded ? undefined : item.description}
         aria-label={item.label}
+        aria-current={isActive ? "page" : undefined}
       >
         {isActive && isExpanded && (
           <motion.div
@@ -628,47 +619,16 @@ export const Sidebar = ({
               {searchQuery ? highlightMatch(item.label, searchQuery) : item.label}
             </span>
 
-            <div className="flex items-center gap-0.5 shrink-0">
-              {/* Favorite star toggle - visible on hover or when favorited */}
-              {!hideFavoriteStar && (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleFavorite(item.id);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      toggleFavorite(item.id);
-                    }
-                  }}
-                  className={cn(
-                    "p-0.5 rounded transition-all",
-                    isFavorited
-                      ? "text-amber-400 dark:text-amber-300 opacity-100"
-                      : "text-slate-400 opacity-0 group-hover:opacity-60 hover:opacity-100!",
-                  )}
-                  title={isFavorited ? "Remove from Favorites" : "Add to Favorites"}
-                  aria-label={isFavorited ? "Remove from Favorites" : "Add to Favorites"}
-                >
-                  <Star
-                    className="h-3.5 w-3.5"
-                    fill={isFavorited ? "currentColor" : "none"}
-                  />
-                </span>
-              )}
-
-              {/* Keyboard shortcut badge */}
-              {item.shortcut && (
-                <span className="text-[10px] text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity font-mono bg-slate-100 dark:bg-slate-800 px-1 rounded border dark:border-slate-700">
-                  {modifierSymbol}
-                  {item.shortcut}
-                </span>
-              )}
-            </div>
+            {/* Keyboard shortcut badge */}
+            {item.shortcut && (
+              <span
+                aria-hidden="true"
+                className="shrink-0 text-[10px] text-slate-500 dark:text-slate-400 opacity-0 group-hover/nav:opacity-100 hover-none:opacity-100 group-focus-within/nav:opacity-100 transition-opacity font-mono bg-slate-100 dark:bg-slate-800 px-1 rounded border dark:border-slate-700"
+              >
+                {modifierSymbol}
+                {item.shortcut}
+              </span>
+            )}
           </div>
         )}
       </button>
@@ -694,27 +654,47 @@ export const Sidebar = ({
       );
     }
 
-    return content;
+    if (!isExpanded || hideFavoriteStar) return content;
+
+    // The star is a sibling: a button inside a button is invalid and confuses assistive tech
+    return (
+      <div key={item.id} className="group/nav relative">
+        {content}
+        <button
+          type="button"
+          onClick={() => toggleFavorite(item.id)}
+          aria-pressed={isFavorited}
+          aria-label={`Favorite ${item.label}`}
+          title={isFavorited ? "Remove from Favorites" : "Add to Favorites"}
+          className={cn(
+            "focus-inset absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded transition-opacity pointer-coarse:right-0 pointer-coarse:h-11 pointer-coarse:w-11",
+            isFavorited
+              ? "text-amber-600 dark:text-amber-300"
+              : "text-slate-500 dark:text-slate-400 opacity-0 group-hover/nav:opacity-70 hover:opacity-100! group-focus-within/nav:opacity-100 hover-none:opacity-100",
+          )}
+        >
+          <Star
+            className="h-3.5 w-3.5"
+            fill={isFavorited ? "currentColor" : "none"}
+          />
+        </button>
+      </div>
+    );
   };
 
   return (
     <TooltipProvider>
       <div
         className={cn(
-          "h-full flex flex-col glass transition-all duration-300 relative z-50 bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-r border-slate-200/50 dark:border-slate-800/50",
-          !isExpanded ? "w-16 items-center" : "w-[260px]",
-          isMinimized &&
-            isHovered &&
-            "absolute left-0 top-0 shadow-2xl h-full",
+          "h-full flex flex-col glass relative z-50 bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-r border-slate-200/50 dark:border-slate-800/50",
+          !isExpanded && "w-16 items-center",
+          // Pinned: fill the resizable panel. Hovered open: float over the page.
+          isExpanded && !isMinimized && "w-full",
+          isExpanded && isMinimized && "absolute left-0 top-0 w-64 shadow-2xl",
         )}
-        onMouseEnter={() => setIsHovered(true)}
-        onMouseLeave={() => {
-          setIsHovered(false);
-          setSearchQuery("");
-          if (document.activeElement === searchInputRef.current) {
-            searchInputRef.current?.blur();
-          }
-        }}
+        // Mouse only: a tap should open the page, not expand the sidebar under the finger
+        onPointerEnter={(e) => e.pointerType === "mouse" && setIsHovered(true)}
+        onPointerLeave={(e) => e.pointerType === "mouse" && setIsHovered(false)}
       >
         {/* Header Section */}
         <div
@@ -803,24 +783,25 @@ export const Sidebar = ({
         {/* Search Input */}
         <div
           className={cn(
-            "px-4 mb-2 pb-2 border-b border-transparent transition-all",
+            "px-4 mb-2 pb-2 border-b border-transparent transition",
             isExpanded ? "opacity-100" : "opacity-0 h-0 hidden",
           )}
         >
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
             <Input
+              aria-label="Search pages"
               ref={searchInputRef}
               type="text"
               placeholder={`Search... (${modifierSymbol}K)`}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-8 h-9 text-xs bg-slate-100/50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-800 transition-all rounded-lg"
+              className="pl-9 pr-8 h-9 text-xs bg-slate-100/50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 focus:bg-white dark:focus:bg-slate-800 transition rounded-lg"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                className="inline-flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                 aria-label="Clear search"
               >
                 <X className="h-3 w-3 text-slate-400" />
@@ -841,6 +822,7 @@ export const Sidebar = ({
           <Tooltip delayDuration={0}>
             <TooltipTrigger asChild>
               <Button
+                aria-label="Search pages"
                 variant="ghost"
                 size="icon"
                 className="h-10 w-10 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 mb-4"
@@ -866,7 +848,8 @@ export const Sidebar = ({
             <div className="mb-4 space-y-1">
               <button
                 onClick={() => toggleSection("favorites")}
-                className="w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-bold text-amber-500 dark:text-amber-400 uppercase tracking-widest hover:text-amber-600 dark:hover:text-amber-300 transition-colors group"
+                    aria-expanded={expandedSections.has("favorites")}
+                className="focus-inset w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-bold text-amber-500 dark:text-amber-400 uppercase tracking-widest hover:text-amber-600 dark:hover:text-amber-300 transition-colors group"
               >
                 {expandedSections.has("favorites") ? (
                   <ChevronDown className="h-2.5 w-2.5 transition-transform opacity-70" />
@@ -929,7 +912,7 @@ export const Sidebar = ({
                       <button
                         onClick={() => handleNavItemClick(item)}
                         className={cn(
-                          "relative flex items-center justify-center px-0 py-3 rounded-lg text-sm font-medium transition-all duration-200 w-full",
+                          "relative flex items-center justify-center px-0 py-3 rounded-lg text-sm font-medium transition-colors w-full",
                           isActive
                             ? "text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20"
                             : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/50 dark:hover:bg-slate-800/50",
@@ -1010,7 +993,8 @@ export const Sidebar = ({
                 <div key={sectionKey} className="space-y-1">
                   <button
                     onClick={() => toggleSection(sectionKey)}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest hover:text-slate-600 dark:hover:text-slate-300 transition-colors group"
+                    aria-expanded={isSectionExpanded}
+                    className="focus-inset w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest hover:text-slate-600 dark:hover:text-slate-300 transition-colors group"
                   >
                     {isSectionExpanded ? (
                       <ChevronDown className="h-2.5 w-2.5 transition-transform opacity-70" />
@@ -1076,9 +1060,10 @@ export const Sidebar = ({
               <Tooltip delayDuration={0}>
                 <TooltipTrigger asChild>
                   <button
+                    aria-label="Toggle agents"
                     onClick={onToggleAgentSidebar}
                     className={cn(
-                      "flex items-center justify-center h-10 w-10 rounded-lg transition-all duration-200 relative",
+                      "flex items-center justify-center h-10 w-10 rounded-lg transition-colors relative",
                       agentSidebarOpen
                         ? "bg-blue-600 text-white shadow-lg shadow-blue-500/30"
                         : "text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800/50",
@@ -1096,7 +1081,7 @@ export const Sidebar = ({
               <button
                 onClick={onToggleAgentSidebar}
                 className={cn(
-                  "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 border relative overflow-hidden group",
+                  "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors border relative overflow-hidden group",
                   agentSidebarOpen
                     ? "bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800"
                     : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 border-transparent",
@@ -1127,6 +1112,7 @@ export const Sidebar = ({
               <Tooltip delayDuration={0}>
                 <TooltipTrigger asChild>
                   <button
+                    aria-label={themeMode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
                     onClick={toggleTheme}
                     className="flex items-center justify-center h-10 w-10 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800/50 transition-colors"
                   >
@@ -1142,7 +1128,7 @@ export const Sidebar = ({
             ) : (
               <button
                 onClick={toggleTheme}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition-all duration-200"
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition-colors"
               >
                 {themeMode === "dark" ? (
                   <>

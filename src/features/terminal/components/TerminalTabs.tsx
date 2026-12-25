@@ -11,6 +11,7 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
+  Pencil,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { terminalInfo } from "@/components/layout/toolInfoContent";
@@ -155,6 +156,15 @@ export const TerminalTabs = () => {
     },
     [activeTabId],
   );
+
+  const startRename = (tab: TerminalTab) => {
+    setRenameValue(tab.title);
+    setRenamingTabId(tab.id);
+  };
+
+  /** After Enter or Escape, the keyboard goes back to the tab. */
+  const focusTab = (tabId: string) =>
+    requestAnimationFrame(() => document.getElementById(`terminal-tab-${tabId}`)?.focus());
 
   const commitRename = (tabId: string) => {
     const trimmed = renameValue.trim();
@@ -326,46 +336,60 @@ export const TerminalTabs = () => {
                 {isRenaming ? (
                   <input
                     autoFocus
+                    onFocus={(e) => e.target.select()}
                     value={renameValue}
                     onChange={(e) => setRenameValue(e.target.value)}
                     onBlur={() => commitRename(tab.id)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") commitRename(tab.id);
-                      if (e.key === "Escape") setRenamingTabId(null);
+                      else if (e.key === "Escape") setRenamingTabId(null);
+                      else return;
+                      focusTab(tab.id);
                     }}
                     aria-label="Rename terminal tab"
-                    className="w-28 bg-background text-foreground text-xs px-2 py-1 mx-1 my-0.5 rounded border border-ring focus:outline-none"
+                    className="w-28 bg-background text-foreground text-xs px-2 py-1 mx-1 my-0.5 rounded border border-ring"
                   />
                 ) : (
                   <button
                     type="button"
+                    id={`terminal-tab-${tab.id}`}
                     role="tab"
                     aria-selected={isSelected}
                     tabIndex={isSelected ? 0 : -1}
                     onClick={() => setActiveTabId(tab.id)}
-                    onDoubleClick={() => {
-                      setRenamingTabId(tab.id);
-                      setRenameValue(tab.title);
-                    }}
+                    onDoubleClick={() => startRename(tab)}
                     onKeyDown={(e) => {
+                      // Opening a session puts the keyboard in its shell, so arrows only move
+                      // between tabs. Enter or Space opens one.
                       if (e.key === "ArrowRight") {
-                        e.preventDefault();
-                        setActiveTabId(tabs[(index + 1) % tabs.length].id);
+                        focusTab(tabs[(index + 1) % tabs.length].id);
                       } else if (e.key === "ArrowLeft") {
-                        e.preventDefault();
-                        setActiveTabId(
-                          tabs[(index - 1 + tabs.length) % tabs.length].id,
-                        );
-                      }
+                        focusTab(tabs[(index - 1 + tabs.length) % tabs.length].id);
+                      } else if (e.key === "F2") {
+                        startRename(tab);
+                      } else return;
+                      e.preventDefault();
                     }}
-                    title="Double-click to rename tab"
+                    title="Double-click or press F2 to rename"
                     className={cn(
-                      "flex items-center gap-2 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg min-w-0",
-                      isCloseable ? "pl-3 pr-1.5" : "px-3",
+                      "flex items-center gap-2 py-1.5 text-xs font-medium rounded-lg min-w-0",
+                      isSelected || isCloseable ? "pl-3 pr-1.5" : "px-3",
                     )}
                   >
                     <TerminalIcon className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">{tab.title}</span>
+                  </button>
+                )}
+
+                {isSelected && !isRenaming && (
+                  <button
+                    type="button"
+                    aria-label={`Rename ${tab.title}`}
+                    title="Rename (F2)"
+                    onClick={() => startRename(tab)}
+                    className="inline-flex items-center justify-center mr-1 p-0.5 rounded shrink-0 opacity-70 hover:opacity-100 hover:bg-primary/20 focus-visible:opacity-100"
+                  >
+                    <Pencil className="h-3 w-3" />
                   </button>
                 )}
 
@@ -375,10 +399,10 @@ export const TerminalTabs = () => {
                     aria-label={`Close ${tab.title}`}
                     onClick={() => closeTab(tab.id)}
                     className={cn(
-                      "mr-1.5 p-0.5 rounded transition-opacity shrink-0 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "inline-flex items-center justify-center mr-1.5 p-0.5 rounded transition-opacity shrink-0 focus-visible:opacity-100",
                       isSelected
                         ? "opacity-70 hover:opacity-100 hover:bg-primary/20"
-                        : "opacity-0 group-hover:opacity-70 hover:opacity-100 hover:bg-muted",
+                        : "opacity-0 group-hover:opacity-70 group-focus-within:opacity-100 hover-none:opacity-100 hover:opacity-100 hover:bg-muted",
                     )}
                   >
                     <X className="h-3.5 w-3.5" />
@@ -394,7 +418,7 @@ export const TerminalTabs = () => {
           onClick={addTab}
           aria-label="New terminal tab"
           title="New terminal tab"
-          className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring shrink-0"
+          className="inline-flex items-center justify-center p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors shrink-0"
         >
           <Plus className="h-4 w-4" />
         </button>

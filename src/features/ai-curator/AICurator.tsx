@@ -1,3 +1,6 @@
+import { confirmDelete } from "@/components/ui/confirm";
+import { Dialog } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
 import { useState, useEffect } from 'react';
 import { Sparkles, FolderOpen, Play, StopCircle, History, Settings as SettingsIcon, BarChart3, RefreshCw, Bell, X, Cpu, Globe, Loader2, RotateCcw, AlertCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -124,13 +127,14 @@ export function AICurator() {
   });
   const [showManageServices, setShowManageServices] = useState(false);
   const [newServiceKey, setNewServiceKey] = useState('');
+  const [serviceKeyError, setServiceKeyError] = useState<string | null>(null);
   const [newServiceLabel, setNewServiceLabel] = useState('');
   const [newServicePrompt, setNewServicePrompt] = useState('');
 
   const handleCreateCustomService = () => {
     if (!newServiceKey || !newServiceLabel || !newServicePrompt) return;
     if (customServices.some(s => s.value === newServiceKey) || serviceTypeOptions.some(s => s.value === newServiceKey)) {
-      alert('This Service Type identifier already exists.');
+      setServiceKeyError('A service with this identifier already exists.');
       return;
     }
     const updated = [...customServices, { value: newServiceKey, label: newServiceLabel, prompt: newServicePrompt }];
@@ -142,7 +146,18 @@ export function AICurator() {
     setNewServicePrompt('');
   };
 
-  const handleDeleteCustomService = (key: string) => {
+  const closeApprovalGate = () => {
+    setShowApprovalGate(false);
+    setCostPreview(null);
+  };
+
+  const handleDeleteCustomService = async (key: string, label: string) => {
+    const confirmed = await confirmDelete({
+      title: `Delete "${label}"?`,
+      description: 'The service and its prompt are removed. This cannot be undone.',
+      confirmLabel: 'Delete',
+    });
+    if (!confirmed) return;
     const updated = customServices.filter(s => s.value !== key);
     setCustomServices(updated);
     localStorage.setItem('ai-curator-custom-services', JSON.stringify(updated));
@@ -378,7 +393,7 @@ export function AICurator() {
                         )}
                       </Button>
                     )}
-                    <Button variant="ghost" size="sm" onClick={() => setShowSettings(!showSettings)}>
+                    <Button aria-label="Curation settings" variant="ghost" size="sm" onClick={() => setShowSettings(!showSettings)}>
                       <SettingsIcon className="h-4 w-4" />
                     </Button>
                   </div>
@@ -389,12 +404,13 @@ export function AICurator() {
                   <label className="text-sm font-medium mb-1.5 block">Source Directory</label>
                   <div className="flex gap-2">
                     <Input
+                      aria-label="Source directory"
                       value={directory}
                       onChange={(e) => setDirectory(e.target.value)}
                       placeholder="Select or type directory path..."
                       className="flex-1"
                     />
-                    <Button variant="outline" onClick={handleSelectDirectory} size="icon">
+                    <Button aria-label="Choose source directory" variant="outline" onClick={handleSelectDirectory} size="icon">
                       <FolderOpen className="h-4 w-4" />
                     </Button>
                   </div>
@@ -402,7 +418,7 @@ export function AICurator() {
 
                 <div>
                   <label className="text-sm font-medium mb-2 block">Curation Mode</label>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-3">
                     {(Object.entries(MODE_DESCRIPTIONS) as [CurationMode, typeof modeInfo][]).map(([key, info]) => (
                       <button
                         key={key}
@@ -426,7 +442,7 @@ export function AICurator() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-4">
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="text-sm font-medium block">Service Type</label>
@@ -453,7 +469,7 @@ export function AICurator() {
                       setServiceType(v as ServiceType);
                       setActivePrompt(getServicePromptText(v));
                     }}>
-                      <SelectTrigger className="w-full">
+                      <SelectTrigger aria-label="Service type" className="w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -484,10 +500,11 @@ export function AICurator() {
                           )}
                         </div>
                         <textarea
+                          aria-label="Curation prompt"
                           value={activePrompt}
                           onChange={(e) => handleUpdatePrompt(e.target.value)}
                           placeholder="Curation prompt template..."
-                          className="w-full text-xs p-2 rounded-md border border-input bg-background min-h-[90px] max-h-48 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring font-mono"
+                          className="w-full text-xs p-2 rounded-md border border-input bg-background min-h-[90px] max-h-48 font-mono"
                         />
                         <p className="text-[10px] text-muted-foreground">
                           Custom prompts are automatically saved and used for curation.
@@ -514,7 +531,8 @@ export function AICurator() {
                                   variant="ghost"
                                   size="icon"
                                   className="h-6 w-6 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30 flex-shrink-0"
-                                  onClick={() => handleDeleteCustomService(cs.value)}
+                                  onClick={() => handleDeleteCustomService(cs.value, cs.label)}
+                                  aria-label={`Delete ${cs.label}`}
                                 >
                                   <X className="h-3 w-3" />
                                 </Button>
@@ -525,18 +543,19 @@ export function AICurator() {
 
                         {/* Form to Add New Service Type */}
                         <div className="space-y-2.5 pt-2 border-t">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-semibold text-muted-foreground block">Unique Identifier</label>
-                            <Input
+                          <Field label="Unique Identifier" error={serviceKeyError} className="space-y-1" labelClassName="text-[10px] font-semibold text-muted-foreground">
+                            {(control) => <Input
+                              {...control}
                               value={newServiceKey}
-                              onChange={(e) => setNewServiceKey(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
+                              onChange={(e) => { setNewServiceKey(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '')); setServiceKeyError(null); }}
                               placeholder="e.g. portrait_senior"
                               className="h-8 text-xs font-mono"
-                            />
-                          </div>
+                            />}
+                          </Field>
                           <div className="space-y-1">
-                            <label className="text-[10px] font-semibold text-muted-foreground block">Display Label</label>
+                            <label className="text-[10px] font-semibold text-muted-foreground block" htmlFor="curator-service-label">Display Label</label>
                             <Input
+                              id="curator-service-label"
                               value={newServiceLabel}
                               onChange={(e) => setNewServiceLabel(e.target.value)}
                               placeholder="e.g. Senior Portraits"
@@ -545,12 +564,13 @@ export function AICurator() {
                           </div>
 
                           <div className="space-y-1">
-                            <label className="text-[10px] font-semibold text-muted-foreground block">Curation Prompt</label>
+                            <label className="text-[10px] font-semibold text-muted-foreground block" htmlFor="curator-service-prompt">Curation Prompt</label>
                             <textarea
+                              id="curator-service-prompt"
                               value={newServicePrompt}
                               onChange={(e) => setNewServicePrompt(e.target.value)}
                               placeholder="Describe instructions for the AI on how to score and sort files..."
-                              className="w-full text-xs p-2 rounded-md border border-input bg-background min-h-[60px] max-h-32 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                              className="w-full text-xs p-2 rounded-md border border-input bg-background min-h-[60px] max-h-32"
                             />
                           </div>
 
@@ -589,7 +609,7 @@ export function AICurator() {
                         });
                       }}
                     >
-                      <SelectTrigger className="w-full">
+                      <SelectTrigger aria-label="Provider" className="w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -643,7 +663,7 @@ export function AICurator() {
                           }
                         }}
                       >
-                        <SelectTrigger className="w-full">
+                        <SelectTrigger aria-label="Model" className="w-full">
                           <SelectValue placeholder={settings.provider === 'ollama' && ollamaModels.length === 0 ? "No models found" : "Select model..."} />
                         </SelectTrigger>
                         <SelectContent>
@@ -684,6 +704,7 @@ export function AICurator() {
 
                     {showCustomInput && (
                       <Input
+                        aria-label="Custom model ID"
                         value={settings.preferredModel}
                         onChange={(e) => setSettings({ ...settings, preferredModel: e.target.value })}
                         placeholder={
@@ -777,12 +798,8 @@ export function AICurator() {
                 </div>
 
                 <div className="flex items-center gap-3 pt-2">
-                  <Button onClick={handleStart} disabled={!directory || isRunning} size="lg">
-                    {isRunning ? (
-                      <><StopCircle className="h-4 w-4 mr-1" /> Running...</>
-                    ) : (
-                      <><Play className="h-4 w-4 mr-1" /> Start {modeInfo.label}</>
-                    )}
+                  <Button onClick={handleStart} loading={isRunning} disabled={!directory} size="lg">
+                    <Play className="h-4 w-4 mr-1" /> Start {modeInfo.label}
                   </Button>
                   {isRunning && (
                     <Button variant="destructive" size="sm" onClick={cancel}>
@@ -792,22 +809,22 @@ export function AICurator() {
                 </div>
 
                 {showSettings && (
-                  <div className="grid grid-cols-3 gap-4 p-4 rounded-lg bg-muted/50">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-4 p-4 rounded-lg bg-muted/50">
                     <div>
                       <label className="text-xs font-medium mb-1 block">Batch Size</label>
-                      <Input type="number" value={settings.maxBatchSize}
+                      <Input aria-label="Batch size" type="number" value={settings.maxBatchSize}
                         onChange={(e) => setSettings({ ...settings, maxBatchSize: Number(e.target.value) || 10 })}
                         min={1} max={50} />
                     </div>
                     <div>
                       <label className="text-xs font-medium mb-1 block">Confidence Threshold</label>
-                      <Input type="number" value={settings.confidenceThreshold}
+                      <Input aria-label="Confidence threshold" type="number" value={settings.confidenceThreshold}
                         onChange={(e) => setSettings({ ...settings, confidenceThreshold: Number(e.target.value) || 70 })}
                         min={0} max={100} />
                     </div>
                     <div>
                       <label className="text-xs font-medium mb-1 block">Max AI Calls/Job</label>
-                      <Input type="number" value={settings.maxAiCallsPerJob}
+                      <Input aria-label="Maximum AI calls per job" type="number" value={settings.maxAiCallsPerJob}
                         onChange={(e) => setSettings({ ...settings, maxAiCallsPerJob: Number(e.target.value) || 200 })}
                         min={1} max={10000} />
                     </div>
@@ -815,7 +832,7 @@ export function AICurator() {
                       <label className="text-xs font-medium mb-1 block">Skip Duplicates</label>
                       <Select value={settings.skipAiForExactDuplicates ? 'true' : 'false'}
                         onValueChange={(v) => setSettings({ ...settings, skipAiForExactDuplicates: v === 'true' })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label="Skip duplicates"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="true">Enabled</SelectItem>
                           <SelectItem value="false">Disabled</SelectItem>
@@ -826,7 +843,7 @@ export function AICurator() {
                       <label className="text-xs font-medium mb-1 block">Skip Low Res</label>
                       <Select value={settings.skipAiForLowResolution ? 'true' : 'false'}
                         onValueChange={(v) => setSettings({ ...settings, skipAiForLowResolution: v === 'true' })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label="Skip low resolution"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="true">Enabled</SelectItem>
                           <SelectItem value="false">Disabled</SelectItem>
@@ -837,7 +854,7 @@ export function AICurator() {
                       <label className="text-xs font-medium mb-1 block">Notifications</label>
                       <Select value={settings.enableNotifications ? 'true' : 'false'}
                         onValueChange={(v) => setSettings({ ...settings, enableNotifications: v === 'true' })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label="Notifications"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="true">Enabled</SelectItem>
                           <SelectItem value="false">Disabled</SelectItem>
@@ -846,14 +863,14 @@ export function AICurator() {
                     </div>
                     <div>
                       <label className="text-xs font-medium mb-1 block">File Size Limit (MB)</label>
-                      <Input type="number"
+                      <Input aria-label="File size limit in MB" type="number"
                         value={settings.fileSizeLimitBytes / (1024 * 1024)}
                         onChange={(e) => setSettings({ ...settings, fileSizeLimitBytes: (Number(e.target.value) || 20) * 1024 * 1024 })}
                         min={1} max={1000} />
                     </div>
                     <div>
                       <label className="text-xs font-medium mb-1 block">Monthly AI Budget ($)</label>
-                      <Input type="number"
+                      <Input aria-label="Monthly AI budget in dollars" type="number"
                         value={settings.monthlyAiBudgetCents / 100}
                         onChange={(e) => setSettings({ ...settings, monthlyAiBudgetCents: (Number(e.target.value) || 500) * 100 })}
                         min={0} max={100000} />
@@ -862,7 +879,7 @@ export function AICurator() {
                       <label className="text-xs font-medium mb-1 block">Default Mode</label>
                       <Select value={settings.defaultMode}
                         onValueChange={(v) => setSettings({ ...settings, defaultMode: v as CurationMode })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label="Default mode"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="fast_sort">Fast Sort</SelectItem>
                           <SelectItem value="smart_sort">Smart Sort</SelectItem>
@@ -874,22 +891,22 @@ export function AICurator() {
                     <div className="col-span-3">
                       <Separator className="my-2" />
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">Classification Score Thresholds</h4>
-                      <div className="grid grid-cols-3 gap-4">
+                      <div className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-4">
                         <div>
                           <label className="text-xs font-medium mb-1 block">Best Selects Threshold</label>
-                          <Input type="number" value={settings.bestSelectsThreshold ?? 70}
+                          <Input aria-label="Best selects threshold" type="number" value={settings.bestSelectsThreshold ?? 70}
                             onChange={(e) => setSettings({ ...settings, bestSelectsThreshold: Number(e.target.value) })}
                             min={0} max={100} />
                         </div>
                         <div>
                           <label className="text-xs font-medium mb-1 block">Usable Secondary Threshold</label>
-                          <Input type="number" value={settings.usableSecondaryThreshold ?? 40}
+                          <Input aria-label="Usable secondary threshold" type="number" value={settings.usableSecondaryThreshold ?? 40}
                             onChange={(e) => setSettings({ ...settings, usableSecondaryThreshold: Number(e.target.value) })}
                             min={0} max={100} />
                         </div>
                         <div>
                           <label className="text-xs font-medium mb-1 block">Needs Editing Threshold</label>
-                          <Input type="number" value={settings.needsEditingThreshold ?? 20}
+                          <Input aria-label="Needs editing threshold" type="number" value={settings.needsEditingThreshold ?? 20}
                             onChange={(e) => setSettings({ ...settings, needsEditingThreshold: Number(e.target.value) })}
                             min={0} max={100} />
                         </div>
@@ -907,11 +924,12 @@ export function AICurator() {
                           <Badge key={tag} variant="secondary" className="text-xs flex items-center gap-1">
                             {tag}
                             <button
+                              aria-label={`Remove tag ${tag}`}
                               onClick={() => {
                                 const updatedTags = (settings.evaluationTags || []).filter(t => t !== tag);
                                 setSettings({ ...settings, evaluationTags: updatedTags });
                               }}
-                              className="text-muted-foreground hover:text-foreground focus:outline-none"
+                              className="inline-flex items-center justify-center text-muted-foreground hover:text-foreground"
                             >
                               <X className="h-3 w-3" />
                             </button>
@@ -923,6 +941,7 @@ export function AICurator() {
                       </div>
                       <div className="flex gap-2">
                         <Input
+                          aria-label="New tag"
                           placeholder="Add custom tag (e.g. action, portrait)..."
                           value={newTagInput}
                           onChange={(e) => setNewTagInput(e.target.value)}
@@ -947,7 +966,7 @@ export function AICurator() {
                     <CardHeader className="pb-2 py-3">
                       <CardTitle className="text-sm flex items-center justify-between">
                         <span>Notifications ({notifications.length})</span>
-                        <Button variant="ghost" size="sm" onClick={() => setShowNotifications(false)}>
+                        <Button aria-label="Close notifications" variant="ghost" size="sm" onClick={() => setShowNotifications(false)}>
                           <X className="h-3 w-3" />
                         </Button>
                       </CardTitle>
@@ -1016,7 +1035,7 @@ export function AICurator() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-6 text-[10px] px-2 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                            className="h-6 text-[10px] px-2 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover-none:opacity-100 transition-opacity"
                             onClick={(e) => { e.stopPropagation(); handleResume(run); }}
                             title="Resume this run from the beginning"
                           >
@@ -1111,7 +1130,8 @@ export function AICurator() {
               <div className="text-xs mt-0.5 opacity-90 line-clamp-3">{lastError.message}</div>
             </div>
             <button
-              className="shrink-0 opacity-70 hover:opacity-100"
+              aria-label="Dismiss error"
+              className="inline-flex items-center justify-center shrink-0 opacity-70 hover:opacity-100"
               onClick={clearError}
             >
               <X className="h-4 w-4" />
@@ -1137,21 +1157,33 @@ export function AICurator() {
 
       {/* Deep Review Approval Gate */}
       {showApprovalGate && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-background rounded-xl shadow-2xl w-full max-w-md p-6">
-            <div className="flex items-start gap-3 mb-4">
-              <div className="p-2 rounded-full bg-amber-100 dark:bg-amber-900/30 shrink-0">
-                <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-base">Confirm Deep AI Review</h3>
-                <p className="text-sm text-muted-foreground mt-1">
-                  This mode sends each image to an AI model for analysis. Review the estimated cost before proceeding.
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-lg border bg-muted/40 p-4 mb-5 space-y-3">
+        <Dialog
+          title={
+            <>
+              <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+              Confirm Deep AI Review
+            </>
+          }
+          description="This mode sends each image to an AI model for analysis. Review the estimated cost before proceeding."
+          onClose={closeApprovalGate}
+          className="max-w-md"
+          footer={
+            <>
+              <Button variant="outline" onClick={closeApprovalGate}>
+                Cancel
+              </Button>
+              <Button
+                className="bg-amber-700 hover:bg-amber-800 text-white"
+                disabled={costPreviewLoading}
+                onClick={handleConfirmStart}
+              >
+                <Play className="h-4 w-4 mr-1.5" />
+                Proceed with Deep Review
+              </Button>
+            </>
+          }
+        >
+            <div className="rounded-lg border bg-muted/40 p-4 space-y-3">
               {costPreviewLoading ? (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1183,22 +1215,7 @@ export function AICurator() {
                 <p className="text-sm text-muted-foreground">Could not estimate cost — directory may be inaccessible.</p>
               )}
             </div>
-
-            <div className="flex gap-3 justify-end">
-              <Button variant="outline" onClick={() => { setShowApprovalGate(false); setCostPreview(null); }}>
-                Cancel
-              </Button>
-              <Button
-                className="bg-amber-600 hover:bg-amber-700 text-white"
-                disabled={costPreviewLoading}
-                onClick={handleConfirmStart}
-              >
-                <Play className="h-4 w-4 mr-1.5" />
-                Proceed with Deep Review
-              </Button>
-            </div>
-          </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );

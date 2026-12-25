@@ -1,82 +1,66 @@
-import { useState, useEffect } from "react"
+import { useSyncExternalStore } from "react";
 
-const TOAST_LIMIT = 1
-const TOAST_REMOVE_DELAY = 1000000
+const TOAST_LIMIT = 3;
 
-type ToasterToast = any // Simplified for brevity in this context
-
-let count = 0
-
-function genId() {
-    count = (count + 1) % Number.MAX_SAFE_INTEGER
-    return count.toString()
+export interface ToastOptions {
+  title: string;
+  description?: string;
+  /** "destructive" toasts stay until dismissed. */
+  variant?: "default" | "success" | "destructive";
+  action?: { label: string; onClick: () => void };
 }
 
-type ActionType = {
-    ADD_TOAST: "ADD_TOAST"
-    UPDATE_TOAST: "UPDATE_TOAST"
-    DISMISS_TOAST: "DISMISS_TOAST"
-    REMOVE_TOAST: "REMOVE_TOAST"
+export interface ToastItem extends ToastOptions {
+  id: string;
 }
 
-let memoryState: any = { toasts: [] }
+let toasts: ToastItem[] = [];
+let count = 0;
+const listeners = new Set<() => void>();
 
-function dispatch(action: any) {
-    memoryState = { ...memoryState, toasts: [...memoryState.toasts, action.toast].slice(0, TOAST_LIMIT) }
-    listeners.forEach((listener) => {
-        listener(memoryState)
-    })
+function setToasts(next: ToastItem[]) {
+  toasts = next;
+  listeners.forEach((listener) => listener());
 }
 
-const listeners: Array<(state: any) => void> = []
-
-function toast({ ...props }: any) {
-    const id = genId()
-
-    const update = (props: any) =>
-        dispatch({
-            type: "UPDATE_TOAST",
-            toast: { ...props, id },
-        })
-    const dismiss = () => dispatch({ type: "DISMISS_TOAST", toastId: id })
-
-    dispatch({
-        type: "ADD_TOAST",
-        toast: {
-            ...props,
-            id,
-            open: true,
-            onOpenChange: (open: boolean) => {
-                if (!open) dismiss()
-            },
-        },
-    })
-
-    return {
-        id: id,
-        dismiss,
-        update,
-    }
+function dismiss(id: string) {
+  setToasts(toasts.filter((t) => t.id !== id));
 }
 
-function useToast() {
-    const [state, setState] = useState<any>(memoryState)
-
-    useEffect(() => {
-        listeners.push(setState)
-        return () => {
-            const index = listeners.indexOf(setState)
-            if (index > -1) {
-                listeners.splice(index, 1)
-            }
-        }
-    }, [state])
-
-    return {
-        ...state,
-        toast,
-        dismiss: (toastId?: string) => dispatch({ type: "DISMISS_TOAST", toastId }),
-    }
+function toast(options: ToastOptions) {
+  const id = String(++count);
+  let next = [...toasts, { ...options, id }];
+  if (next.length > TOAST_LIMIT) {
+    // Make room by dropping the oldest message that is not an error, if any.
+    const oldest =
+      next.slice(0, -1).find((t) => t.variant !== "destructive") ?? next[0];
+    next = next.filter((t) => t !== oldest);
+  }
+  setToasts(next);
+  return { id, dismiss: () => dismiss(id) };
 }
 
-export { useToast, toast }
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Current toasts. Only the Toaster needs this. */
+export function useToasts() {
+  return useSyncExternalStore(subscribe, () => toasts);
+}
+
+const api = { toast, dismiss };
+
+export function useToast() {
+  return api;
+}
+
+/** After removing something that can be put back. */
+export function toastUndo(title: string, onUndo: () => void) {
+  toast({ title, action: { label: "Undo", onClick: onUndo } });
+}
+
+export { toast };

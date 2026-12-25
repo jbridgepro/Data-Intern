@@ -101,8 +101,8 @@ export const CopyToolbar = ({
     <div className="flex flex-col border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60 relative z-10">
       {/* Top Bar: Source & Global Actions */}
       <div className="flex items-center justify-between px-4 py-3 gap-4">
-        <div className="flex items-center gap-3 flex-1">
-          <div className="relative flex-1 max-w-2xl">
+        <div className="flex flex-wrap items-center gap-3 flex-1">
+          <div className="relative flex-[1_1_15rem] min-w-0 max-w-2xl">
             <div className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground">
               <FolderSearch className="h-4 w-4" />
             </div>
@@ -110,7 +110,8 @@ export const CopyToolbar = ({
               value={currentPath}
               onChange={(e) => onPathChange(e.target.value)}
               placeholder="Source directory path..."
-              className="pl-9 pr-20"
+              aria-label="Source folder"
+              className="pl-9 pr-20 pointer-coarse:pr-28"
               disabled={isProcessing}
             />
              <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -150,7 +151,7 @@ export const CopyToolbar = ({
               onValueChange={onPathChange} 
               disabled={isProcessing}
             >
-              <SelectTrigger className="w-[140px]">
+              <SelectTrigger aria-label="Recent folders" className="w-[140px]">
                 <SelectValue placeholder="Recent..." />
               </SelectTrigger>
               <SelectContent>
@@ -172,12 +173,13 @@ export const CopyToolbar = ({
       <Separator />
 
       {/* Middle Bar: Search, Selection & Tree Tools */}
-      <div className="flex items-center justify-between px-4 py-2 bg-muted/30 gap-3">
+      <div className="flex flex-wrap items-center justify-between px-4 py-2 bg-muted/30 gap-x-3 gap-y-2">
         {/* Search Input (flex-1 for full available width) */}
-        <div className="relative flex-1 min-w-0 max-w-md">
+        <div className="relative flex-[1_1_12rem] min-w-0 max-w-md">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             placeholder="Search files by name..."
+            aria-label="Search files by name"
             value={searchTerm}
             onChange={(e) => onSearchChange(e.target.value)}
             className={cn(
@@ -198,7 +200,7 @@ export const CopyToolbar = ({
               )}
               <button
                 onClick={() => onSearchChange("")}
-                className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                className="inline-flex items-center justify-center p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
                 title="Clear search"
               >
                 <X className="h-3 w-3" />
@@ -208,7 +210,7 @@ export const CopyToolbar = ({
         </div>
 
         {/* Right Tools: Expand/Collapse, Settings, Selection Actions */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2">
            {/* Expand/Collapse All Buttons */}
            <div className="flex items-center bg-muted/50 rounded-md p-0.5 border">
               <TooltipProvider>
@@ -219,6 +221,7 @@ export const CopyToolbar = ({
                       size="icon" 
                       className="h-7 w-7 rounded-sm"
                       onClick={onExpandAll}
+                      aria-label="Expand all folders"
                       disabled={isProcessing || !currentPath}
                     >
                       <Maximize2 className="h-3.5 w-3.5" />
@@ -236,6 +239,7 @@ export const CopyToolbar = ({
                       size="icon" 
                       className="h-7 w-7 rounded-sm"
                       onClick={onCollapseAll}
+                      aria-label="Collapse all folders"
                       disabled={isProcessing || !currentPath}
                     >
                       <Minimize2 className="h-3.5 w-3.5" />
@@ -328,7 +332,7 @@ export const CopyToolbar = ({
                    variant={filterMode === "include" ? "default" : "secondary"}
                    size="sm"
                    className={cn(
-                     "h-7 text-[10px] px-3 gap-1.5 transition-all border shrink-0",
+                     "h-7 text-[10px] px-3 gap-1.5 transition border shrink-0",
                      filterMode === "include" 
                        ? "bg-primary text-primary-foreground hover:bg-primary/90 border-primary" 
                        : "bg-background hover:bg-muted text-muted-foreground border-border hover:text-foreground"
